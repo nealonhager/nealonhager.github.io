@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Loose Gravel</title>
+<meta name="claude:search" content="Loose Gravel is a small open-world rally driving game in a chunky, low-resolution PlayStation 1 style. Drive a rally car around an island of gravel, tarmac and snow, run four timed stages with pace notes and medals, and pick from 19 vehicles, from a rally hatch to a dirt bike and a semi truck, each with its own engine. Handling sliders tune the grip. The engine sound is a live physical simulation, not samples. A car radio plays your own music from a folder on your computer.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+html,body{margin:0;height:100%;background:#0c0d12;overflow:hidden;overscroll-behavior:none;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;image-rendering:pixelated;display:block}
+#msg{position:fixed;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:#f4efdc;font:16px/1.6 ui-monospace,Consolas,monospace}
+#touch{display:none}
+#touch b{position:fixed;display:grid;place-items:center;width:76px;height:76px;border:3px solid #f4efdc;background:#0c0d1266;color:#f4efdc;font:700 15px ui-monospace,Consolas,monospace;bottom:18px}
+#touch b.on{background:#e4572ecc}
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<canvas id="hud" tabindex="0" role="application" aria-label="Loose Gravel rally game. Press Enter to start, arrow keys to drive, Escape for the menu."></canvas>
+<div id="touch"><b data-k="left" style="left:16px">&lt;</b><b data-k="right" style="left:104px">&gt;</b><b data-k="gas" style="right:16px;height:108px">GAS</b><b data-k="brake" style="right:104px">BRK</b><b data-k="hand" style="right:104px;bottom:106px;height:52px">SLIDE</b><b data-k="menu" style="right:16px;top:16px;bottom:auto;width:60px;height:44px">MENU</b></div>
+<div id="msg">BUILDING THE ISLAND...</div>
+<script src="js/util.js"></script>
+<script src="js/font.js"></script>
+<script src="js/icons.js"></script>
+<script src="js/maps.js"></script>
+<script src="js/world.js"></script>
+<script src="js/bend-data.js"></script>
+<script src="js/bend.js"></script>
+<script src="js/jumps.js"></script>
+<script src="js/proving.js"></script>
+<script src="js/vehicles.js"></script>
+<script src="js/times.js"></script>
+<script src="js/car.js"></script>
+<script src="js/firing-order.wasm.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/bench.js"></script>
+<script src="js/steering.js"></script>
+<script src="js/codriver.js"></script>
+<script src="js/scenery.js"></script>
+<script src="js/landmarks.js"></script>
+<script src="js/bend-landmarks.js"></script>
+<script src="js/bend-shops.js"></script>
+<script src="js/star-data.js"></script>
+<script src="js/stars.js"></script>
+<script src="js/gfx.js"></script>
+<script src="js/models.js"></script>
+<script src="js/hud.js"></script>
+<script src="js/skins.js"></script>
+<script src="js/cabin.js"></script>
+<script src="js/driver.js"></script>
+<script src="js/nerves.js"></script>
+<script src="js/radio.js"></script>
+<script src="js/ipad.js"></script>
+<script src="js/weather.js"></script>
+<script src="js/life.js"></script>
+<script src="js/pad.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>

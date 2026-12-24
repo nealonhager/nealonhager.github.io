@@ -5,6 +5,7 @@
     "scripts": {
         "images": "node ./scripts/generate-images.mjs",
         "favicons": "node ./scripts/generate-favicons.mjs",
+        "game": "node ./scripts/copy-game.mjs",
         "dev": "npm run images && npm run favicons && vite",
         "build": "npm run images && npm run favicons && tsc -b && vite build",
         "preview": "vite preview"
