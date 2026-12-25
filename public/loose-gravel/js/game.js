@@ -13,10 +13,10 @@ function boot() {
   let mapIndex = Math.max(0, MAPS.findIndex(m => m.id === store.get('map', 'island')));
   const view = $('view'), hudCanvas = $('hud'), gfx = new Gfx(view), hud = new Hud(hudCanvas), car = new Car(makeWorld(MAPS[mapIndex])), veh = () => VEHICLES[S.vehicle], sound = new EngineSound(), pilot = new Autopilot(car.w);
   let world = car.w, SKIES = world.map.skies, horizon = null; hud.makeMap(world); Object.assign(TUNE, Object.fromEntries(Object.entries(store.get('tune', {})).filter(([k, v]) => k in TUNE && Number.isFinite(v)))); 
-  const S = { mode: 'title', dial: 0, traffic: clamp(store.get('traffic', 2) | 0, 0, 3), people: store.get('people', 1), rumble: store.get('rumble', 1), tele: store.get('tele', 0), steerAt: 100, windows: store.get('windows', 0), win: store.get('windows', 0), mic: -1, fov: clamp(store.get('fov', 90), 60, 120), lookK: clamp(+store.get('look', .6) || .6, .2, 1.5), mph: store.get('mph', /^en-(US|GB)/.test(navigator.language) ? 1 : 0), cam: 0, zoom: 1, hush: {}, chatAt: 6, sky: store.get('sky', 3), figures: store.get('figures', 1), gaze: { yaw: 0, pitch: .7, fov: 1.2, drag: null }, clock: DAWN[world.map.sky], days: 0, now: SKIES[world.map.sky], auto: 1, tc: 1, voice: store.get('voice', 1), driver: store.get('driver', 1), mate: store.get('mate', 1), volume: store.get('volume', 8), vehicle: clamp(store.get('vehicle', DEFAULT_VEHICLE) | 0, 0, VEHICLES.length - 1), page: 'main', sel: 0, stage: null, toast: '', toastT: 0, time: 0, shake: 0, pilot: false, wet: 0, boom: null, reach: 0, paints: store.get('paints', {}), best: store.get('best', {}), noteKey: null, dir: 1 };
+  const S = { mode: 'title', dial: 0, traffic: clamp(store.get('traffic', 2) | 0, 0, 3), people: store.get('people', 1), rumble: store.get('rumble', 1), tele: store.get('tele', 0), steerAt: 100, windows: store.get('windows', 0), win: store.get('windows', 0), mic: -1, fov: clamp(store.get('fov', 90), 60, 120), tilt: clamp(+store.get('tilt', 0) || 0, -14, 46), rise: store.get('rise', 1), lookK: clamp(+store.get('look', .6) || .6, .2, 1.5), mph: store.get('mph', /^en-(US|GB)/.test(navigator.language) ? 1 : 0), cam: 0, zoom: 1, hush: {}, chatAt: 6, sky: store.get('sky', 3), figures: store.get('figures', 1), gaze: { yaw: 0, pitch: .7, fov: 1.2, drag: null }, clock: DAWN[world.map.sky], days: 0, now: SKIES[world.map.sky], auto: 1, tc: 1, voice: store.get('voice', 1), driver: store.get('driver', 1), mate: store.get('mate', 1), volume: store.get('volume', 8), vehicle: clamp(store.get('vehicle', DEFAULT_VEHICLE) | 0, 0, VEHICLES.length - 1), page: 'main', sel: 0, stage: null, toast: '', toastT: 0, time: 0, shake: 0, pilot: false, wet: 0, boom: null, reach: 0, paints: store.get('paints', {}), best: store.get('best', {}), noteKey: null, dir: 1 };
   const vehMeshes = new Map(), looseMesh = Object.fromEntries(Object.entries(buildLoose()).map(([k, m]) => [k, gfx.upload(m)])), water = gfx.upload(buildWater()), cluster = new Cluster();
   { const saved = store.get('setups', {}); for (const v of VEHICLES) setupPut(v, saved[v.name]); }
-  car.setVehicle(veh());
+  car.setVehicle(veh()); const view3 = new RaceView(gfx), RS = { laps: 2, hill: 1, rivals: 11, level: 1, cars: 0, from: 0, at: 'gp', ...store.get('race', {}) };      // the race menu's settings; laps is a place in RACE_LAPS
   let painted = null; const paintNo = () => { const n = skinsOf(veh()).length, i = S.paints[veh().name] | 0; return i >= 0 && i < n ? i : 0; };           // liveries live in shared textures, repainted on a change
   const setSkin = i => { const n = skinsOf(veh()).length; S.paints[veh().name] = ((i % n) + n) % n; store.set('paints', S.paints); if (S.mode === 'play') toast(skinsOf(veh())[paintNo()].name, 1.8); };
   const vehMesh = () => { const id = `${S.vehicle}:${paintNo()}`; let o = vehMeshes.get(id); if (painted !== id) { painted = id; const k = skinsOf(veh())[paintNo()]; paintSkin(gfx, veh(), k); paintCabin(gfx, veh(), { ...veh().look, ...k }); } if (!o) { o = buildVehicle(veh(), skinsOf(veh())[paintNo()]); { const f = new Float32Array(o.brake.u.buffer, o.brake.u.byteOffset, o.brake.n * 6); let y = 0, z = 0; for (let i = 0; i < f.length; i += 6) { y += f[i + 1]; z += f[i + 2]; } o.tail = [0, y / o.brake.n, z / o.brake.n - .05]; } for (const [q, k] of [...['body', 'nose', 'lid', 'bars', 'brake', 'rider', 'wheelF', 'wheelR'].map(k => [o, k]), [o.cab, 'inner'], [o.cab, 'wheel'], [o.cab, 'stick'], [o.cab, 'notes']]) if (q[k]) q[k] = gfx.upload(q[k]); vehMeshes.set(id, o); } return o; };
@@ -37,7 +37,7 @@ function boot() {
       ctx.resume?.(); master = ctx.createGain(); const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -5; lim.knee.value = 4; lim.ratio.value = 16; lim.attack.value = .002; lim.release.value = .12; master.connect(lim).connect(ctx.destination); S.out = lim;
       const n = ctx.createBuffer(1, 96000, 48000), d = n.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
       const loop = (type, f, q) => { const s = ctx.createBufferSource(), b = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = n; s.loop = true; b.type = type; b.frequency.value = f; b.Q.value = q; g.gain.value = 0; s.connect(b).connect(g).connect(master); s.start(0, Math.random()); return { b, g }; };
-      fx = { noise: n, roll: loop('bandpass', 420, .5), slide: loop('bandpass', 1900, .6), squeal: loop('bandpass', 980, 9), wind: loop('bandpass', 600, .4), rain: loop('highpass', 1500, .3), drum: loop('bandpass', 520, .7), gale: loop('bandpass', 260, 1.1) }; murmur = new LifeSound(ctx, master, n);
+      fx = { noise: n, roll: loop('bandpass', 420, .5), slide: loop('bandpass', 1900, .6), squeal: loop('bandpass', 980, 9), wind: loop('bandpass', 600, .4), rain: loop('highpass', 1500, .3), drum: loop('bandpass', 520, .7), gale: loop('bandpass', 260, 1.1) }; murmur = new LifeSound(ctx, master, n); crowd.start(ctx, master);
     }
     if (ctx) {
       engineBus = ctx.createGain(); fx.glass = ctx.createBiquadFilter(); fx.glass.type = 'lowpass'; fx.glass.Q.value = .5; fx.glass.frequency.value = 22000; engineBus.connect(fx.glass).connect(master);
@@ -60,7 +60,7 @@ function boot() {
   function clearance() { let m = 9; if (car.speed > 19 && !car.air) for (const o of world.solidsNear(car.x, car.z)) { if (o.bump <= car.c.climb || car.y - world.terrain(o.x, o.z) > (o.h ?? 5)) continue; if (o.pole?.gone) continue; const dx = car.x - o.x, dz = car.z - o.z; m = Math.min(m, (o.hw ? Math.hypot(Math.max(0, Math.abs(dx * o.c - dz * o.s) - o.hw), Math.max(0, Math.abs(dx * o.s + dz * o.c) - o.hd)) : Math.hypot(dx, dz) - o.r) - car.c.w); } return m; }
   // ---- weather, js/weather.js: it decides, the game makes the noise.
   const later = (delay, f) => ctx && f(ctx.currentTime + delay), rumble = (t, f0, f1, dur, vol) => { const s = ctx.createBufferSource(), b = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = fx.noise; s.loop = true; b.type = 'lowpass'; b.frequency.setValueAtTime(f0, t); b.frequency.exponentialRampToValueAtTime(f1, t + dur * .6); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .03); for (let i = 1; i < 5; i++) g.gain.linearRampToValueAtTime(vol * (1 - i / 5) * (.45 + Math.random() * .75), t + dur * i / 5); g.gain.linearRampToValueAtTime(0, t + dur); s.connect(b).connect(g).connect(master); s.start(t, Math.random()); s.stop(t + dur + .05); };
-  const weather = new Weather({
+  const aurora = new Aurora(), weather = new Weather({
     toast: t => toast(t, 2.6), shake: v => { S.shake = Math.max(S.shake, v); },
     thunder: (delay, loud, near) => later(delay, t => { const k = lerp(.6, 1, openness()); if (loud > .6) rumble(t, 5200, 300, .5, loud * .5 * k); rumble(t + .02, near ? 900 : 260, 45, 2.4 + (1 - loud) * 2.2, loud * .95 * k); }),
     thump: loud => later(0, t => { rumble(t, 700, 50, 1.1, loud * .8); }),
@@ -68,7 +68,7 @@ function boot() {
     close: kind => { nerves.jolt(.6); nerves.puff(15); nerves.blurt('near', 6, ['Gasp 1', 'Gasp 2', 'Gasp 3', 'Gasp 4']); if (S.stage?.phase !== 'run') react(...(kind === 'twister' ? ['Air 5', 'Fast 1'] : ['Air 3', 'Air 4', 'Air 1'])); },
   }); weather.mode = store.get('weather', 'auto'); weather.enter(world.map, world); if (!weather.choices().includes(weather.mode)) weather.mode = 'auto';
   // ---- traffic, people and animals, js/life.js ------------------------------------------
-  const cast = new Cast(gfx), awake = () => new Life(world, { traffic: S.traffic, people: S.people }); let life = awake(), murmur = null;
+  const cast = new Cast(gfx), awake = () => new Life(world, { traffic: S.traffic, people: S.people }); let life = awake(), murmur = null; const crowd = new Crowd(); crowd.enter(world);
   const setTraffic = d => { S.traffic = (S.traffic + d + TRAFFIC.length) % TRAFFIC.length; store.set('traffic', S.traffic); life.traffic = S.traffic; if (!S.traffic) life.cars.length = 0; }, setPeople = () => { S.people ^= 1; store.set('people', S.people); const st = life.shut; life = awake(); if (st) life.close(st); };
   const setWeather = d => { weather.choose(d); store.set('weather', weather.mode); if (S.mode === 'play') toast('Weather: ' + weather.label(), 1.6); };
   // ---- the car radio, js/radio.js -----------------------------------------------------
@@ -146,10 +146,10 @@ function boot() {
   const has = (...k) => k.some(x => keys.has(x));
   addEventListener('keydown', e => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (/^(Arrow|Space|Tab|Enter|F2|F4)/.test(e.code)) e.preventDefault();
+    if (/^(Arrow|Page|Space|Tab|Enter|F2|F4)/.test(e.code)) e.preventDefault();
     if (!e.repeat) { keys.add(e.code); press(e.code); } else if (S.mode === 'menu' && /^Arrow/.test(e.code)) press(e.code);
   });
-  addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => { keys.clear(); touch.clear(); });
+  addEventListener('keyup', e => { keys.delete(e.code); if (/^Page/.test(e.code)) store.set('tilt', S.tilt); }); addEventListener('blur', () => { keys.clear(); touch.clear(); });
   function press(k) {
     if (S.mode === 'play') hudCanvas.style.cursor = 'none';                     // back as soon as the mouse moves
     if (k === 'KeyF') { S.wantFull = true; return toggleFull(); }
@@ -169,8 +169,8 @@ function boot() {
     }
     const f = { Escape: pause, KeyP: pause, KeyC: () => nextCam(1), KeyM: showMap, Digit8: showStars, Digit9: () => { setFigures(); toast('Constellations ' + (S.figures ? S.now.night > .3 ? 'on' : 'on, seen at night' : 'off')); }, KeyR: () => recover(true), KeyN: () => setSky(1), KeyY: () => setWeather(1), KeyV: () => { setVoice(); toast('Co-driver voice ' + (S.voice ? 'on' : 'off')); },
       KeyX: () => shift(1), KeyE: () => shift(1), KeyZ: () => shift(-1), KeyQ: () => shift(-1), KeyG: () => { S.auto ^= 1; sound.send({ auto: S.auto }); toast(S.auto ? 'Automatic gearbox' : pad.used ? 'Manual: ' + `${pad.name(5)} up, ${pad.name(4)} down` : 'Manual: [lmb] or [x] up, [rmb] or [z] down'); },
-      KeyT: () => { S.tc ^= 1; if (!car.burn) sound.send({ tc: S.tc }); toast('Traction control ' + (S.tc ? 'on' : 'off')); }, BracketLeft: () => setVehicle(-1), BracketRight: () => setVehicle(1), KeyL: () => setSkin(paintNo() + 1), KeyK: () => { pause(); open('worlds'); S.sel = mapIndex; }, KeyB: setWindows, KeyJ: radioKey, Comma: ipadKey, Period: () => ipad.ready ? ipad.skip(1) : ipadKey(), KeyU: () => music.ready ? music.skip(1) : radioKey(), KeyI: () => music.ready ? music.tune(1) : radioKey(), KeyH: () => { pause(); open('handling'); }, F2: () => { pause(); open('setup'); }, F4: () => { pause(); open('steering'); }, Backquote: setTele, KeyO: () => { S.pilot = !S.pilot; S.pilotOn = null; toast('Autopilot ' + (S.pilot ? 'on' : 'off')); },
-      Enter: () => { if (S.stage?.phase === 'done') return S.stage = null; const g = gateHere(); if (g !== null && !S.stage) startStage(g); } }[k]; f?.();
+      KeyT: () => { S.tc ^= 1; if (!car.burn) sound.send({ tc: S.tc }); toast('Traction control ' + (S.tc ? 'on' : 'off')); }, BracketLeft: () => setVehicle(-1), BracketRight: () => setVehicle(1), KeyL: () => setSkin(paintNo() + 1), KeyK: () => { pause(); showWorlds(); }, KeyB: setWindows, KeyJ: radioKey, Comma: ipadKey, Period: () => ipad.ready ? ipad.skip(1) : ipadKey(), KeyU: () => music.ready ? music.skip(1) : radioKey(), KeyI: () => music.ready ? music.tune(1) : radioKey(), KeyH: () => { pause(); open('handling'); }, F2: () => { pause(); open('setup'); }, F4: () => { pause(); open('steering'); }, Backquote: setTele, KeyO: () => { S.pilot = !S.pilot; S.pilotOn = null; toast('Autopilot ' + (S.pilot ? 'on' : 'off')); },
+      Enter: () => { if (S.stage?.phase === 'done') return leaveStage(); const g = gateHere(); if (g !== null && !S.stage) startGate(g); } }[k]; f?.();
   }
   const shift = d => { if (!car.reverse) sound.send({ shift: d }); };
   const setCam = i => { S.cam = i % CAMS.length; if (S.cam < 2) S.zoom = S.cam ? 3 : 1; camera.snap = true; };
@@ -182,6 +182,8 @@ function boot() {
   }
   const setSky = d => { S.sky = (S.sky + d + 4) % 4; store.set('sky', S.sky); if (S.mode === 'play') toast(skyName(), 1.4); }, skyName = () => SKIES[S.sky]?.name ?? '5 min cycle';
   const setLook = v => { S.lookK = clamp(Math.round(v * 20) / 20, .2, 1.5); store.set('look', S.lookK); };
+  // How far the chase camera is raised above (or lowered below) its standard angle, in degrees. From the menu it also shows you: out of the cabin.
+  const tiltName = () => { const t = Math.round(S.tilt); return t ? (t > 0 ? '+' : '') + t : 'Standard'; }, setTilt = v => { S.tilt = clamp(v, -14, 46); if (S.mode !== 'menu') return; store.set('tilt', S.tilt); if (S.cam >= 2) setCam(0); };
   gfx.wobble = !!store.get('wobble', 1);
   const setFov = v => { S.fov = clamp(v, 60, 120); store.set('fov', S.fov); }, setWobble = () => { gfx.wobble = !gfx.wobble; store.set('wobble', gfx.wobble ? 1 : 0); }, setUnits = () => { S.mph ^= 1; S.dial = 0; store.set('mph', S.mph); }, speed = () => Math.abs(car.fwd) * (S.mph ? 2.23694 : 3.6);
   // Every world has tonight's real stars, js/stars.js, at the time of day the game has got to. A sky that always stays the same is at noon, sunset or midnight; by day the star map shows the coming midnight.
@@ -211,7 +213,7 @@ function boot() {
   const setRumble = () => { S.rumble ^= 1; store.set('rumble', S.rumble); if (S.rumble) pad.rumble(.6, .6, performance.now()); };
   const setVoice = () => { S.voice = S.voice ? 0 : 1; store.set('voice', S.voice); };
   function setVehicle(d) {
-    S.vehicle = (S.vehicle + d + VEHICLES.length) % VEHICLES.length; store.set('vehicle', S.vehicle); if (S.stage) S.stage = null;
+    S.vehicle = (S.vehicle + d + VEHICLES.length) % VEHICLES.length; store.set('vehicle', S.vehicle); if (S.stage) leaveStage();
     const { x, z, yaw } = car; car.setVehicle(veh()); car.reset(x, z, yaw); prev = null; camera.snap = true; skids.length = 0; sound.load(ENGINE_OF[S.vehicle], true, veh().c.box); if (S.mode === 'play') toast(veh().name, 2.6);
   }
   const toggleFull = async () => { try { if (document.fullscreenElement) await document.exitFullscreen(); else { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); await navigator.keyboard?.lock?.(['Escape']).catch(() => { }); } } catch { toast('Fullscreen is blocked here'); } };
@@ -252,12 +254,13 @@ function boot() {
     if (dragged) return void (dragged = false);
     if (S.mode === 'title') return begin();
     if (S.mode === 'menu' && S.page === 'map') return resume();
-    if (S.mode === 'play') { if (S.stage?.phase === 'done') S.stage = null; else if (e.pointerType === 'touch' && S.mapAt && at(e).every((v, i) => v > S.mapAt[i] && v < S.mapAt[i] + 54)) showMap(); else if (e.pointerType === 'touch' && !S.stage && e.clientY < innerHeight * .5) { const g = gateHere(); if (g !== null) startStage(g); } return; }
+    if (S.mode === 'play') { if (S.stage?.phase === 'done') leaveStage(); else if (e.pointerType === 'touch' && S.mapAt && at(e).every((v, i) => v > S.mapAt[i] && v < S.mapAt[i] + 54)) showMap(); else if (e.pointerType === 'touch' && !S.stage && e.clientY < innerHeight * .5) { const g = gateHere(); if (g !== null) startGate(g); } return; }
     const h = menuHit(e); if (!h) return; if (h.act) return h.act(); S.sel = h.i; const it = menuItems()[h.i];
     if (it.go) it.go(); else it.step(h.px >= h.vx && h.px < h.vx + h.vw / 2 ? -1 : 1);   // left half of the value goes back
   });
   function readInput(dt) {
     let l = has('ArrowLeft', 'KeyA') || touch.has('left'), r = has('ArrowRight', 'KeyD') || touch.has('right'), want = (l ? 1 : 0) - (r ? 1 : 0), gas = has('ArrowUp', 'KeyW') || touch.has('gas') ? 1 : 0, brake = has('ArrowDown', 'KeyS') || touch.has('brake') ? 1 : 0, hand = has('Space') || touch.has('hand'), analog = false;
+    const tilt = has('PageUp') - has('PageDown'); if (tilt && S.mode === 'play' && S.cam < 2) { setTilt(S.tilt + tilt * 30 * dt); toast('Camera angle ' + tiltName(), 1.4); }
     const now = performance.now(), had = pad.used, on = pad.poll(now); padGas = 0;
     if (had && !on && S.mode === 'play') pause();                              // unplugged, or the battery died
     if (on) {
@@ -281,6 +284,8 @@ function boot() {
   }
 
   // ---- menu, stages, getting back on the road ---------------------------------------
+  function showWorlds() { open('worlds'); const l = MAPS.filter(m => !m.f1), i = l.indexOf(world.map); S.sel = i < 0 ? l.length : i; }
+  function showSeason(m) { S.back = S.page; S.half = !m.f1 && S.back === 'race' || m.f1 > 12 ? 1 : 0; open('season'); S.sel = m.f1 ? 1 + (m.f1 - 1) % 12 : 0; }
   function open(page) { S.page = page; S.sel = 0; hud.hits = []; if (page === 'vehicle') { car.vx = car.vz = car.r = 0; ctx?.resume(); } else if (S.mode === 'menu') ctx?.suspend(); }
   function pickKey(k) { if (/ArrowLeft|KeyA/.test(k)) setVehicle(-1); else if (/ArrowRight|KeyD/.test(k)) setVehicle(1); else if (/ArrowDown|KeyS|KeyL/.test(k)) setSkin(paintNo() + 1); else if (/Enter|Space/.test(k)) resume(); }
   const showMap = () => { pause(); open('map'); };
@@ -333,7 +338,18 @@ function boot() {
       { label: 'Reset to standard', go: () => { for (const [k] of STEERING) TUNE[k] = 1; saveTune(); } }, { label: 'Try it', go: resume }, { label: 'Back', go: () => open('handling') }];
     if (S.page === 'handling') return [...TUNING.map(tuner), { label: 'Steering', value: STEERING.every(([k]) => TUNE[k] === 1) ? 'Standard' : 'Custom', hint: '[f4] Graphs next to a real car', go: () => open('steering') },
       { label: 'Reset to standard', go: () => { for (const k in TUNE) TUNE[k] = 1; saveTune(); } }, { label: 'Set up this car', value: Object.keys(setupDiff(veh())).length ? 'Changed' : 'Stock', hint: '[f2] This vehicle, with test bench', go: () => open('setup') }, { label: 'Try it', go: resume }, { label: 'Back', go: () => open('main') }];
-    if (S.page === 'worlds') return [...MAPS.map((m, i) => ({ label: m.name, value: `${i === mapIndex ? 'Here  ' : ''}${m.places ? `${(found[m.id] ?? []).length}/${m.places.length}` : ''}`, hint: m.blurb, go: () => travel(i) })), { label: 'Back', go: () => open('main') }];
+    if (S.page === 'race') {
+      const pick = (k, n) => d => { RS[k] = (RS[k] + d + n) % n; store.set('race', RS); };
+      const m = MAPS[venue()], lk = lapsOf(m), n = RACE_LAPS[RS[lk]];
+      return [{ label: 'Where', value: `< ${m.name} >`, hint: m.race?.name ?? 'Tarmac, kerbs and gravel traps', go: () => showSeason(m), step: d => { const l = MAPS.filter(q => q.grid); RS.at = l[(l.indexOf(m) + d + l.length) % l.length].id; store.set('race', RS); } },
+        { label: 'Cars', value: `< ${(m.race?.cars ?? RACE_CARS)[RS.cars]} >`, hint: [m.race?.field ?? 'Everybody in one, you too', `A whole field of ${veh().name}s`, m.race?.mixed ?? `Road cars, and your ${veh().name}`][RS.cars], step: pick('cars', 3) }, { label: 'Laps', value: `< ${n} >`, hint: `${(m.km * n).toFixed(1)} km`, step: pick(lk, RACE_LAPS.length) },
+        { label: 'Rivals', value: `< ${RS.rivals} >`, step: d => { RS.rivals = clamp(RS.rivals + d * 2, 1, 19); store.set('race', RS); } }, { label: 'Difficulty', value: `< ${LEVELS[RS.level][0]} >`, hint: 'How close to the limit they drive', step: pick('level', LEVELS.length) }, { label: 'You start from', value: `< ${RACE_FROM[RS.from]} >`, step: pick('from', 3) },
+        { label: 'Start race', go: goRace }, ...(venue() === mapIndex ? [] : [{ label: 'Just drive there', go: () => travel(venue()) }]), { label: 'Back', go: () => open('main') }];
+    }
+    const row = (m, i) => ({ label: m.name, value: `${i === mapIndex ? 'Here  ' : ''}${m.places ? `${(found[m.id] ?? []).length}/${m.places.length}` : ''}`, hint: m.blurb, go: () => travel(i) });
+    // The 2026 season: to go there, or, coming from the race menu, to race there. Twelve rounds at a time, that is what fits.
+    if (S.page === 'season') { const race = S.back === 'race', half = S.half; return [{ label: 'Rounds', value: half ? race ? '< 13 to 23, others >' : '< 13 to 23 >' : '< 1 to 12 >', step: () => { S.half = half ? 0 : 1; } }, ...MAPS.map((m, i) => [m, i]).filter(([m]) => m.f1 && (m.f1 > 12) === !!half).map(([m, i]) => ({ ...row(m, i), label: `${m.f1} ${m.name}`, hint: `${m.gp}, ${m.town}, ${m.km.toFixed(2)} km`, ...(race ? { go: () => { RS.at = m.id; store.set('race', RS); open('race'); } } : {}) })), ...(race && half ? MAPS.filter(m => m.grid && !m.f1).map(m => ({ label: m.name, hint: m.race?.name ?? 'Tarmac, kerbs and gravel traps', go: () => { RS.at = m.id; store.set('race', RS); open('race'); } })) : []), { label: 'Back', go: () => open(race ? 'race' : 'worlds') }]; }
+    if (S.page === 'worlds') return [...MAPS.map((m, i) => [m, i]).filter(([m]) => !m.f1).map(([m, i]) => row(m, i)), { label: '2026 F1 season', value: world.map.f1 ? 'Here  23 circuits' : '23 circuits', hint: 'All the real circuits, full size', go: () => showSeason(world.map) }, { label: 'Back', go: () => open('main') }];
     if (S.page === 'radio' || S.page === 'ipad') {
       const tv = S.page === 'ipad', r = tv ? ipad : music, cut = (s, n = 21) => s.length > n ? s.slice(0, n - 1).trim() + '.' : s, last = !r.ready && r.saved, name = d => cut(plain(d) || 'Chosen', 17), seat = !!vehMesh().cab.mate;
       return [...(r.busy ? [{ label: tv ? 'Video folder' : 'Music folder', value: `Looking... ${r.count}`, go: () => { } }] : [...(last ? [{ label: 'Play last folder', value: name(r.saved.name), hint: 'The browser may ask to allow it', go: () => r.restore() }] : []),
@@ -342,12 +358,13 @@ function boot() {
       { label: tv ? 'iPad volume' : 'Radio volume', value: `${r.volume}`, bar: r.volume / 10, hint: tv ? 'At 0 the radio plays on' : undefined, set: f => r.setVolume(Math.round(f * 10)), step: d => r.setVolume(r.volume + d) },
       ...(tv ? [{ label: 'Co-driver in seat', value: `< ${S.mate ? 'On' : 'Off'} >`, step: () => { S.mate ^= 1; store.set('mate', S.mate); } }, { label: 'Watch from the cabin', hint: seat ? 'Hold [mmb] to look around' : 'No passenger seat in this vehicle', go: () => { setCam(3); resume(); } }] : []), { label: 'Drive', go: resume }, { label: 'Back', go: () => open('main') }];
     }
-    if (S.page === 'options') return [{ label: 'Fullscreen', value: `< ${document.fullscreenElement ? 'On' : 'Off'} >`, hint: pad.used ? 'No effect? Press [f]' : undefined, step: toggleFull }, { label: 'Gearbox', value: `< ${S.auto ? 'Automatic' : 'Manual'} >`, step: setAuto }, { label: 'Camera', value: `< ${CAMS[S.cam]} >`, step: nextCam }, { label: 'Field of view', value: `${S.fov}`, bar: (S.fov - 60) / 60, mark: .5, hint: 'Degrees across, 90 is standard', set: f => setFov(60 + Math.round(f * 30) * 2), step: d => setFov(S.fov + d * 2) }, { label: 'Stick look', value: `${Math.round(S.lookK * 100)}%`, bar: (S.lookK - .2) / 1.3, mark: .4 / 1.3, hint: '[rs] 60% is standard', set: f => setLook(.2 + f * 1.3), step: d => setLook(S.lookK + d * .05) }, { label: 'Retro wobble', value: `< ${gfx.wobble ? 'On' : 'Off'} >`, hint: 'Shaky corners, bending textures', step: setWobble }, { label: 'Windows', value: vehMesh().openWheels ? 'None' : `< ${S.windows ? 'Down' : 'Up'} >`, step: setWindows }, { label: 'Sky', value: `< ${skyName()} >`, step: setSky }, { label: 'Constellations', value: `< ${S.figures ? 'On' : 'Off'} >`, hint: '[9] while driving. Star map: [8]', step: setFigures }, { label: 'Weather', value: `< ${weather.label()} >`, hint: '[y] while driving', step: setWeather }, { label: 'Traffic', value: `< ${TRAFFIC_NAMES[S.traffic]} >`, hint: 'Roads are closed during stages', step: setTraffic }, { label: 'People, animals', value: `< ${S.people ? 'On' : 'Off'} >`, step: setPeople }, { label: 'Speed in', value: `< ${S.mph ? 'MPH' : 'KM/H'} >`, step: setUnits },
+    if (S.page === 'camera') return [{ label: 'View', value: `< ${CAMS[S.cam]} >`, step: nextCam }, { label: 'Follow angle', value: tiltName(), bar: (S.tilt + 14) / 60, mark: 14 / 60, hint: pad.used ? 'Low to high, chase views only' : '[pgup] [pgdn] while driving', set: f => setTilt(Math.round(f * 30) * 2 - 14), step: d => setTilt(Math.round(S.tilt / 2) * 2 + d * 2) }, { label: 'Rise for turns', value: `< ${S.rise ? 'On' : 'Off'} >`, hint: 'Chase views lift to see the bend', step: () => { S.rise ^= 1; store.set('rise', S.rise); } }, { label: 'Field of view', value: `${S.fov}`, bar: (S.fov - 60) / 60, mark: .5, hint: 'Degrees across, 90 is standard', set: f => setFov(60 + Math.round(f * 30) * 2), step: d => setFov(S.fov + d * 2) }, { label: 'Stick look', value: `${Math.round(S.lookK * 100)}%`, bar: (S.lookK - .2) / 1.3, mark: .4 / 1.3, hint: '[rs] 60% is standard', set: f => setLook(.2 + f * 1.3), step: d => setLook(S.lookK + d * .05) }, { label: 'Reset to standard', go: () => { setTilt(0); S.rise = 1; store.set('rise', 1); setFov(90); setLook(.6); } }, { label: 'Back', go: () => open('options') }];
+    if (S.page === 'options') return [{ label: 'Fullscreen', value: `< ${document.fullscreenElement ? 'On' : 'Off'} >`, hint: pad.used ? 'No effect? Press [f]' : undefined, step: toggleFull }, { label: 'Gearbox', value: `< ${S.auto ? 'Automatic' : 'Manual'} >`, step: setAuto }, { label: 'Camera', value: CAMS[S.cam], hint: 'View, angle, field of view', go: () => open('camera') }, { label: 'Retro wobble', value: `< ${gfx.wobble ? 'On' : 'Off'} >`, hint: 'Shaky corners, bending textures', step: setWobble }, { label: 'Windows', value: vehMesh().openWheels ? 'None' : `< ${S.windows ? 'Down' : 'Up'} >`, step: setWindows }, { label: 'Sky', value: `< ${skyName()} >`, step: setSky }, { label: 'Constellations', value: `< ${S.figures ? 'On' : 'Off'} >`, hint: '[9] while driving. Star map: [8]', step: setFigures }, { label: 'Weather', value: `< ${weather.label()} >`, hint: '[y] while driving', step: setWeather }, { label: 'Traffic', value: `< ${TRAFFIC_NAMES[S.traffic]} >`, hint: 'Roads are closed during stages', step: setTraffic }, { label: 'People, animals', value: `< ${S.people ? 'On' : 'Off'} >`, step: setPeople }, { label: 'Speed in', value: `< ${S.mph ? 'MPH' : 'KM/H'} >`, step: setUnits },
       { label: 'Co-driver', value: `< ${S.voice ? 'On' : 'Off'} >`, step: setVoice }, { label: 'Driver noises', value: `< ${DRIVERS[S.driver]} >`, hint: 'Breathing, gasps and muttering', step: setDriver }, { label: 'Volume', value: `${S.volume}`, bar: S.volume / 10, set: f => setVol(Math.round(f * 10)), step: d => setVol(S.volume + d) }, { label: 'Controller rumble', value: `< ${S.rumble ? 'On' : 'Off'} >`, step: setRumble }, { label: 'Back', go: () => open('main') }];
     const best = i => { const b = S.best[bestKey(i)]; return b ? `${clock(b.t)} ${b.m ?? medal(i, b.t)}` : `${(world.stages[i].len / 1000).toFixed(1)} KM`; };
-    return [{ label: S.stage ? 'Resume stage' : 'Free drive', go: resume }, ...world.stages.map((s, i) => ({ label: s.name, value: best(i), go: () => { startStage(i); resume(); } })),
-      ...(S.stage ? [{ label: 'Quit stage', go: () => { S.stage = null; resume(); } }] : []), { label: 'Back on the road', go: () => { resume(); recover(true); } },
-      { label: 'Star map', hint: 'Real stars, tonight. [8] in the car', go: showStars }, { label: 'World', value: world.map.name, go: () => { open('worlds'); S.sel = mapIndex; } }, { label: 'Vehicle', value: veh().name, go: () => open('vehicle') }, { label: 'Paint', value: `< ${skinsOf(veh())[paintNo()].name} >`, step: d => setSkin(paintNo() + d) }, { label: 'Handling', value: Object.values(TUNE).every(v => v === 1) && !Object.keys(setupDiff(veh())).length ? 'Standard' : 'Custom', go: () => open('handling') }, { label: 'Radio & music folder', value: music.ready ? music.on ? 'On' : 'Off' : '', go: () => open('radio') }, { label: 'iPad & video folder', value: ipad.ready ? ipad.on ? 'On' : 'Off' : '', go: () => open('ipad') }, { label: 'Options', go: () => open('options') }];
+    return [{ label: S.stage ? S.stage.race ? 'Resume race' : 'Resume stage' : 'Free drive', go: resume }, { label: S.stage?.race ? 'New race' : 'Race', value: MAPS[venue()].name, hint: 'Circuit or mountain, against rivals', go: () => { if (world.map.grid) RS.at = world.map.id; open('race'); } }, ...world.stages.map((s, i) => ({ label: s.name, value: best(i), go: () => { startStage(i); resume(); } })),
+      ...(S.stage ? [{ label: S.stage.race ? 'Quit race' : 'Quit stage', go: () => { leaveStage(); resume(); } }] : []), { label: 'Back on the road', go: () => { resume(); recover(true); } },
+      { label: 'Star map', hint: 'Real stars, tonight. [8] in the car', go: showStars }, { label: 'World', value: world.map.name, go: showWorlds }, { label: 'Vehicle', value: veh().name, go: () => open('vehicle') }, { label: 'Paint', value: `< ${skinsOf(veh())[paintNo()].name} >`, step: d => setSkin(paintNo() + d) }, { label: 'Handling', value: Object.values(TUNE).every(v => v === 1) && !Object.keys(setupDiff(veh())).length ? 'Standard' : 'Custom', go: () => open('handling') }, { label: 'Radio & music folder', value: music.ready ? music.on ? 'On' : 'Off' : '', go: () => open('radio') }, { label: 'iPad & video folder', value: ipad.ready ? ipad.on ? 'On' : 'Off' : '', go: () => open('ipad') }, { label: 'Options', go: () => open('options') }];
   }
   const setVol = v => { S.volume = clamp(v, 0, 10); store.set('volume', S.volume); setVolume(); };
   const setAuto = () => { S.auto ^= 1; sound.send({ auto: S.auto }); };
@@ -363,8 +380,9 @@ function boot() {
   function recover(manual) {
     let q = world.roadAt(car.x, car.z, 48);
     if (!q) { let bd = 1e9; for (const r of world.roads) for (let i = 0; i < r.n; i += 2) { const d = (r.x[i] - car.x) ** 2 + (r.z[i] - car.z) ** 2; if (d < bd) { bd = d; q = { road: r, i }; } } }
-    const st = S.stage, r = q.road; let i = q.i, dir = Math.sin(car.yaw) * r.tx[i] + Math.cos(car.yaw) * r.tz[i] >= 0 ? 1 : -1;
+    const st = S.stage; let r = q.road, i = q.i, dir = Math.sin(car.yaw) * r.tx[i] + Math.cos(car.yaw) * r.tz[i] >= 0 ? 1 : -1;
     if (st && st.phase === 'countdown') return;
+    if (st?.race && !st.race.over) { const e = st.race.me, i = e.i, o = st.race.line.o[i]; place(r = st.s.road, i, 1); car.reset(r.x[i] + r.tz[i] * o, r.z[i] - r.tx[i] * o, car.yaw); e.ghost = 3; e.lost = false; e.lane = undefined; if (manual) toast('Back on the track', 1.2); return; }
     if (st && st.phase === 'run') { dir = 1; if (r !== st.s.road) return place(st.s.road, st.cp ? st.s.cps[st.cp - 1] : st.s.start, 1); }
     place(r, i, dir); if (manual) toast('Back on the road', 1.2);
   }
@@ -376,8 +394,25 @@ function boot() {
   }
   function gateHere() { for (const g of world.gates) if (g.start && Math.hypot(car.x - g.road.x[g.i], car.z - g.road.z[g.i]) < 13 && car.speed < 14) return g.k; return null; }
   function startStage(k) { mendPoles(); const s = world.stages[k]; place(s.road, s.start, 1); life.close(s); for (const o of world.loose) { Object.assign(o, o.home); o.v = null; o.pitch = o.roll = 0; } S.stage = { k, s, phase: 'countdown', t: -3.6, cp: 0, beeped: 4, split: '', splitT: 0, splits: [] }; S.noteKey = null; S.pilot = false; }
+  // ---- races, js/race.js -------------------------------------------------------------------
+  // Where the next race is, and how many laps count there: a mountain has its own number, because a lap is long.
+  const venue = () => { const i = MAPS.findIndex(m => m.grid && m.id === RS.at); return i < 0 ? MAPS.findIndex(m => m.grid) : i; }, lapsOf = m => m.mountain ? 'hill' : 'laps';
+  const leaveStage = () => { S.stage = null; car.tow = 1; life.racers = null; }, startGate = k => world.map.grid && !k ? startRace() : startStage(k);
+  function goRace() { if (venue() === mapIndex) { startRace(); resume(); } else travel(venue(), startRace); }
+  function startRace() {
+    const shape = world.map.race?.make ?? 'formula'; if (RS.cars === 0 && veh().shape !== shape) { S.stage = null; setVehicle(VEHICLES.findIndex(v => v.shape === shape) - S.vehicle); } mendPoles();
+    const s = world.stages[0], race = new Race(world, s, car, { laps: RACE_LAPS[RS[lapsOf(world.map)]], rivals: RS.rivals, level: RS.level, cars: RS.cars, from: RS.from, vehicle: veh() }), g = race.slot; place(s.road, g.i, 1); car.reset(g.x, g.z, g.yaw); life.close(s); life.racers = race.all.filter(e => !e.me); S.toastT = 0; S.pilot = false; S.noteKey = null;
+    S.stage = { k: 0, s: { name: world.map.race?.name ?? 'Grand Prix', road: s.road, start: s.start, cps: [s.start], len: s.len }, race, phase: 'countdown', t: -(LIGHTS + 2 + Math.random() * 1.8), cp: -1, lit: 0, age: 0 }; S.stage.from = S.stage.t;
+  }
+  function stepRace(st, dt) {
+    const race = st.race, e = race.me; st.t += dt; car.tow = race.over ? 1 : e.tow;
+    if (st.phase === 'countdown') { const n = clamp(Math.floor(st.t - st.from - .8), 0, LIGHTS); if (n > st.lit) beep(440, .16); st.lit = n; if (st.t >= 0) { st.phase = 'run'; st.lit = 0; beep(1040, .4); say('Go'); toast('GO!', 1); } return; }
+    if (st.phase === 'done') { st.age += dt; return; }
+    const back = car.vx * st.s.road.tx[e.i] + car.vz * st.s.road.tz[e.i] < -4; e.back = back ? e.back + dt : 0; if (e.fresh > 0) { if (e.fresh === 4) { beep(880, .08); const b = S.best[bestKey('lap')]; if (!b || e.last < b.t) { st.record = true; S.best[bestKey('lap')] = { t: e.last }; store.set('best', S.best); } } e.fresh -= dt; }
+    if (race.over) { st.phase = 'done'; beep(1320, .5); nerves.finish(e.place <= 3); say(e.place === 1 ? 'Gold' : 'Finish'); }
+  }
   function stepStage(dt) {
-    const st = S.stage; if (!st || st.phase === 'done') return;
+    const st = S.stage; if (!st) return; if (st.race) return stepRace(st, dt); if (st.phase === 'done') return;
     st.t += dt; st.splitT -= dt; if (st.phase === 'run') st.slow = (st.slow || 0) + weather.slow(SURF[car.surf]) * dt;
     if (st.phase === 'countdown') { const n = Math.ceil(-st.t); if (n < st.beeped && n <= 3 && n > 0) { st.beeped = n; beep(520); say(String(n)); } if (st.t >= 0) { st.phase = 'run'; beep(1040, .4); say('Go'); toast('GO!', 1); } return; }
     const i = st.s.cps[st.cp], r = st.s.road;
@@ -389,13 +424,13 @@ function boot() {
     const q = world.roadAt(car.x, car.z, 14); if (!q) return null; const r = S.stage && S.stage.phase !== 'done' ? S.stage.s.road : q.road; if (q.road !== r) return null;
     const along = car.vx * r.tx[q.i] + car.vz * r.tz[q.i]; if (Math.abs(along) > 2) S.dir = Math.sign(along); if (S.stage?.phase === 'countdown') S.dir = 1;
     const n = world.nextNote(r, q.i, S.dir); if (!n || n.dist > 60 + car.speed * 4.2) return null;
-    const key = r.id + ':' + n.note.a; if (S.stage && key !== S.noteKey) { S.noteKey = key; if (S.stage.phase === 'run') say(n.note.jump ? 'Jump' : n.note.grade ? `${n.left ? 'Left' : 'Right'} ${n.note.grade}${n.note.long ? ' long' : ''}` : `Hairpin ${n.left ? 'left' : 'right'}`); }
+    const key = r.id + ':' + n.note.a; if (S.stage && key !== S.noteKey) { S.noteKey = key; if (S.stage.phase === 'run' && !S.stage.race) say(n.note.jump ? 'Jump' : n.note.grade ? `${n.left ? 'Left' : 'Right'} ${n.note.grade}${n.note.long ? ' long' : ''}` : `Hairpin ${n.left ? 'left' : 'right'}`); }
     return n;
   }
 
   // ---- simulation ---------------------------------------------------------------------
   let prev = null, last = performance.now(), acc = 0, input = { steer: 0, gas: 0, brake: 0, hand: false }; const parts = [], skids = [], STEP = 1 / 120;
-  const camera = { pos: [0, 0, 0], yaw: 0, y: 0, snap: true, fov: 1.05, zoom: 1 };
+  const camera = { pos: [0, 0, 0], yaw: 0, y: 0, snap: true, fov: 1.05, zoom: 1, tilt: 0, lift: 0, rise: 0, bend: false, bendT: 0 };
   function parkAtStart() { const s = world.stages[0], r = s.road, i = r.wrap(s.start - (r.closed ? 3 : -2)); world.level = r.y[i] + 1; car.reset(r.x[i], r.z[i], Math.atan2(r.tx[i], r.tz[i])); prev = null; camera.snap = true; S.pilotOn = null; pilot.last = i; car.mark2 = car.mark3 = null; }
   parkAtStart();
   function simulate(dt) {
@@ -403,7 +438,7 @@ function boot() {
     if (S.pilot) { const q = world.roadAt(car.x, car.z, 48); let k = S.pilotOn;
       if (!k || (q && q.road !== k.road && !world.nearRoad(k.road, car.x, car.z, 30))) { const r = q?.road ?? world.roads[0], i = q?.i ?? 0; k = S.pilotOn = { road: r, dir: Math.sin(car.yaw) * r.tx[i] + Math.cos(car.yaw) * r.tz[i] >= 0 ? 1 : -1 }; }
       if (!k.road.closed && (k.dir > 0 ? pilot.last > k.road.n - 8 : pilot.last < 8) && q?.road !== k.road) S.pilotOn = null;
-      inp = pilot.input(car, S.stage ? S.stage.s.road : k.road, S.stage ? 1 : k.dir, t, 1, !S.stage, S.stage || !life.cars.length ? 0 : life.c.keep * k.dir * k.road.half * (life.oneWay(k.road) ? 0 : .45), S.stage ? null : life.before(car)); }
+      if (S.stage?.race) { const e = S.stage.race.me; if ((S.pilotT = (S.pilotT || 0) + 1) % 2 || !e.auto) e.auto = S.stage.race.drive(e, dt * 2); inp = e.auto; } else inp = pilot.input(car, S.stage ? S.stage.s.road : k.road, S.stage ? 1 : k.dir, t, 1, !S.stage, S.stage || !life.cars.length ? 0 : life.c.keep * k.dir * k.road.half * (life.oneWay(k.road) ? 0 : .45), S.stage ? null : life.before(car)); }
     const st = S.stage; weather.racing = !!st && st.phase !== 'done'; if (!S.boom) weather.step(dt, car, S.look.yaw + car.yaw); if (st?.phase === 'countdown') { inp = { ...inp, brake: 1, hand: true }; car.reverse = false; }
     if (S.wet > 0 || S.boom) inp = { steer: 0, gas: 0, brake: 0, hand: false };
     // Holding the brake at a standstill selects reverse, where the pedals swap over.
@@ -415,8 +450,9 @@ function boot() {
     if (car.burn !== S.burn) { S.burn = car.burn; S.burnT = 0; sound.send({ tc: car.burn ? 0 : S.tc }); } if (car.burn) S.burnT += dt;
     const dip = inp.hand && !car.burn && st?.phase !== 'countdown'; sound.send({ ctl: burnCtl(car, inp, v) ?? [inp.gas, Math.max(inp.brake, dip ? .25 : 0), dip ? 1 : 0, v, clamp(car.ext, -15, 15), car.grip, SURF[car.surf].squeal * (car.air ? 0 : 1)] });
     acc = Math.min(acc + dt, .1);
-    while (acc >= STEP) { prev = { x: car.x, y: car.y, z: car.z, yaw: car.yaw, pitch: car.pitch, roll: car.roll }; sound.pump(STEP); car.step(STEP, inp, t); life.touch(car); acc -= STEP; }
-    if (life.shut && (!st || st.phase === 'done')) life.reopen(); living(dt);
+    while (acc >= STEP) { prev = { x: car.x, y: car.y, z: car.z, yaw: car.yaw, pitch: car.pitch, roll: car.roll }; sound.pump(STEP); car.step(STEP, inp, t); life.touch(car); if (st?.race) { st.race.me.inp = inp; st.race.step(STEP, st.phase !== 'countdown'); } acc -= STEP; }
+    if (world.map.edge && Math.max(Math.abs(car.x), Math.abs(car.z)) > world.half - 40) { recover(false); toast('That is as far as this mountain goes', 2.4); }
+    if (life.shut && (!st || st.phase === 'done' && !st.race)) life.reopen(); living(dt); if (st?.race) { cheers(st.race); }
     nerves.step(dt, { speed: car.speed, slide: car.burn ? 0 : car.slide, air: car.air, hit: S.boom ? 0 : car.hit, landed: car.landed, gap: car.speed > 19 && !car.air ? Math.min(clearance(), life.gap) : 9, racing: st?.phase === 'run', road: car.onRoad, night: S.now.night > .5, quiet: !!S.boom || !!S.wet });
     if (car.hit > BLAST && !S.boom && !S.wet) { const o = life.struck?.[1] > BLAST ? life.struck[0] : null; if (o) life.blow(o); explode(o); }      // and so does the car you hit
     else if (car.hit > 1.2 && !S.boom) { burst(260, .35, clamp(car.hit / 14, .15, 1)); burst(1800, .12, clamp(car.hit / 30, .05, .4)); S.shake = Math.min(1, car.hit / 12); if (car.hit > 5.5) react('Crash 1', 'Crash 2', 'Crash 3'); } car.hit = 0; life.struck = null;
@@ -431,6 +467,8 @@ function boot() {
     if (S.wet) { car.vx *= .95; car.vz *= .95; if ((S.wet -= dt) <= 0) { S.wet = 0; recover(); } }
     stepStage(dt); explore(); stepLoose(dt); stepPoles(dt); effects(dt); chatter(dt);
   }
+  // Dirt from whoever runs wide.
+  function cheers(race) { for (const e of race.all) if (!e.me && !e.car.air && Math.hypot(e.x - car.x, e.z - car.z) < 90) { const c = e.car, w = c.wheels[2 + (race.n & 1)]; if (w?.load && (!SURF[w.surf].hard && c.speed > 4 || weather.wet > .35 && c.speed > 12 || c.slide > .4) && Math.random() < .3) dust(w, .8, c); } }
   const living = dt => life.step(dt, car, { eye: gfx.fwd ? Math.atan2(gfx.fwd[0], gfx.fwd[2]) : car.yaw, night: S.now.night });
   // Too fast into something solid: fireball, debris, and the car goes over on its roof before a fresh one appears on the road.
   const flame = (x, y, z, s, up, out, life) => { const a = Math.random() * 6.283, v = out * Math.random(); parts.push({ x, y, z, vx: Math.cos(a) * v, vy: up * (.3 + Math.random()), vz: Math.sin(a) * v, s, g: -1, grow: 2.6, life: life * (.6 + Math.random() * .7), age: 0, layer: T.puff2, fire: true }); };
@@ -479,9 +517,9 @@ function boot() {
       if (o.v && !o.rest) { o.v[1] -= 13 * world.gravity / 9.81 * dt; o.x += o.v[0] * dt; o.y += o.v[1] * dt; o.z += o.v[2] * dt; o.pitch = (o.pitch || 0) + o.w[0] * dt; o.roll = (o.roll || 0) + o.w[1] * dt; const g = world.terrain(o.x, o.z) + .15; if (o.y < g) { o.y = g; o.v[1] = Math.abs(o.v[1]) * .3; o.v[0] *= .6; o.v[2] *= .6; o.w[0] *= .5; o.w[1] *= .5; if (Math.hypot(...o.v) < .8) { o.v = [0, 0, 0]; o.w = [0, 0]; o.pitch = Math.round((o.pitch || 0) / 1.571) * 1.571 || 1.571; } } }
     }
   }
-  function dust(w, power) {
+  function dust(w, power, from = car) {
     const s = SURF[w.surf], c = weather.white > .4 ? SURF.snow.dust : weather.wet > .35 ? [176, 188, 200] : s.dust; if (!c || parts.length > 150) return; const wet = weather.wet > .35 && c !== SURF.snow.dust;       // wet roads throw up spray
-    parts.push({ x: w.x + (Math.random() - .5) * .5, y: w.h + .2, z: w.z + (Math.random() - .5) * .5, vx: car.vx * .25 + (Math.random() - .5) * 2, vy: .6 + Math.random() * 1.3 * power, vz: car.vz * .25 + (Math.random() - .5) * 2, s: .5, g: .4, grow: 2.2, life: (.7 + Math.random() * .6) * (wet ? .7 : 1), age: 0, layer: wet ? T.puff1 : T.puff2, c }); }
+    parts.push({ x: w.x + (Math.random() - .5) * .5, y: w.h + .2, z: w.z + (Math.random() - .5) * .5, vx: from.vx * .25 + (Math.random() - .5) * 2, vy: .6 + Math.random() * 1.3 * power, vz: from.vz * .25 + (Math.random() - .5) * 2, s: .5, g: .4, grow: 2.2, life: (.7 + Math.random() * .6) * (wet ? .7 : 1), age: 0, layer: wet ? T.puff1 : T.puff2, c }); }
   function effects(dt) {
     const slip = Math.max(car.slide, car.wheelspin), loud = clamp(car.speed / 30, 0, 1) * .4 + slip;
     if (!car.air) for (const i of [2, 3]) {
@@ -510,6 +548,12 @@ function boot() {
     if (S.wheelieNow > .01) M = Mat.mul(M, Mat.mul(Mat.trs(0, -c.cg, -c.b), Mat.mul(Mat.trs(0, 0, 0, 0, S.wheelieNow), Mat.trs(0, c.cg, c.b))));
     if (c.bike) M = Mat.mul(M, Mat.mul(Mat.trs(0, -c.cg, 0, 0, 0, -car.lean), Mat.trs(0, c.cg, 0))); return M;
   }
+  // Is a turn coming up in the next 3.5 seconds, or are we in one (the first three quarters of it)? Then the chase camera rises a little, to see into it.
+  const RISE = 4, bendAhead = () => {
+    const q = car.speed > 2 && !car.reverse && world.roadAt(car.x, car.z, 14); if (!q) return false;
+    const r = q.road, dir = Math.sin(car.yaw) * r.tx[q.i] + Math.cos(car.yaw) * r.tz[q.i] >= 0 ? 1 : -1, reach = Math.max(18, car.speed * 3.5) / r.step;
+    return (r.notes ??= world.paceNotes(r)).some(m => { if (m.jump || m.grade > 5) return false; const len = m.b - m.a; let d = ((dir > 0 ? m.a : m.b) - q.i) * dir; if (r.closed) { d = (d % r.n + r.n) % r.n; if (d > r.n - len) d -= r.n; } return d < reach && d > -len * .75; });
+  };
   function updateCamera(p, dt) {
     const c = camera, S0 = Math.sin(p.yaw), C0 = Math.cos(p.yaw), sp = car.speed, k = v => 1 - Math.exp(-v * dt), sh = () => (Math.random() - .5) * S.shake * .5;
     const size = car.c.cam;
@@ -521,9 +565,11 @@ function boot() {
       const side = cabin && !o.barAt ? 1.9 : 2.7; look.yaw = clamp(look.yaw, -side, side); const ly = look.yaw, lp = clamp(look.pitch, -.75, .9) - (cabin ? .13 : .005), to = [e[0] + Math.sin(ly) * Math.cos(lp) * 10, e[1] + Math.sin(lp) * 10, e[2] + Math.cos(ly) * Math.cos(lp) * 10], local = cabin && { eye: e, at: to, up: o.barAt ? [0, 1, 2].map(i => M[i * 4] * w[0] + M[i * 4 + 1] * w[1] + M[i * 4 + 2] * w[2]) : [0, 1, 0] };
       return { pos: xform(M, e).map(v => cabin ? v : v + sh() * .3), at: xform(M, to), up: w, local, fov: 1.12 + (cabin ? 0 : clamp(sp / 60, 0, 1) * .18) };
     }
-    const vy = sp > 3 && !car.reverse ? Math.atan2(car.vx, car.vz) : p.yaw, want = p.yaw + clamp(wrapAngle(vy - p.yaw), -1, 1) * .55; if (c.snap) { c.yaw = p.yaw; c.y = p.y; c.snap = false; }
-    c.yaw += wrapAngle(want - c.yaw) * k(6.5); c.y += (p.y - c.y) * k(12); c.zoom += ((S.boom ? Math.max(1.9, ZOOM[S.zoom]) : ZOOM[S.zoom]) - c.zoom) * k(S.boom ? 5 : 9); let D = 5.9 * c.zoom * size + sp * .022, h = 2.05 * c.zoom ** 1.12 * (size < 1 ? .9 : size); const fx = Math.sin(c.yaw + look.yaw), fz = Math.cos(c.yaw + look.yaw), ahead = 2.2 * Math.max(0, 1 - Math.abs(look.yaw) - Math.abs(look.pitch));
-    if (look.pitch) { const r = Math.hypot(D, h), el = clamp(Math.atan2(h, D) - look.pitch, -.05, 1.4); D = r * Math.cos(el); h = r * Math.sin(el); }
+    const vy = sp > 3 && !car.reverse ? Math.atan2(car.vx, car.vz) : p.yaw, want = p.yaw + clamp(wrapAngle(vy - p.yaw), -1, 1) * .55; if (c.snap) { c.yaw = p.yaw; c.y = p.y; c.tilt = S.tilt; c.lift = c.rise = 0; c.snap = false; }
+    if (S.mode === 'play') { if ((c.bendT -= dt) <= 0) { c.bendT = .1; c.bend = !!S.rise && !S.boom && bendAhead(); } c.lift += clamp((c.bend ? RISE : 0) - c.lift, -1.6 * dt, 1.6 * dt); c.rise += (c.lift - c.rise) * k(3); }
+    c.tilt += (S.tilt - c.tilt) * k(12); const tilt = c.tilt + c.rise;
+    c.yaw += wrapAngle(want - c.yaw) * k(6.5); c.y += (p.y - c.y) * k(12); c.zoom += ((S.boom ? Math.max(1.9, ZOOM[S.zoom]) : ZOOM[S.zoom]) - c.zoom) * k(S.boom ? 5 : 9); let D = 5.9 * c.zoom * size + sp * .022, h = 2.05 * c.zoom ** 1.12 * (size < 1 ? .9 : size); const fx = Math.sin(c.yaw + look.yaw), fz = Math.cos(c.yaw + look.yaw), ahead = 2.2 * Math.max(0, 1 - Math.abs(look.yaw) - Math.abs(look.pitch) - Math.max(0, tilt) / 26);        // from high up, aim at the car itself or its tail leaves the screen
+    if (look.pitch || tilt) { const r = Math.hypot(D, h), el = clamp(Math.atan2(h, D) + tilt * Math.PI / 180 - look.pitch, -.05, 1.4); D = r * Math.cos(el); h = r * Math.sin(el); }
     // Keep the camera out of buildings: pull it in, and up, when a wall is behind the car.
     let free = D; scan: for (let t = 1; t <= D; t += .25) { const x = p.x - fx * t, z = p.z - fz * t; if (world.walled(x, z, c.y + h * t / D, .7)) { free = Math.max(1, t - .25); break scan; } }
     c.free = Math.min(free / D, (c.free ?? 1) + dt * 1.2); const E = D * c.free, x = p.x - fx * E, z = p.z - fz * E, y = Math.max(c.y + h + (D - E) * .35, world.ground(x, z).h + 1);
@@ -531,24 +577,25 @@ function boot() {
   }
   function render(dt) {
     const a = clamp(acc / STEP, 0, 1), q = prev ?? car, p = { yaw: q.yaw + wrapAngle(car.yaw - q.yaw) * a }; for (const k of ['x', 'y', 'z', 'pitch', 'roll']) p[k] = lerp(q[k], car[k], a);
-    if (S.mode !== 'menu') if ((S.clock += dt / DAY) >= 1) { S.clock--; S.days++; } const stars = S.mode === 'menu' && S.page === 'stars', sky = S.now = stars ? { ...SKIES[2], cloud: 0, sunCol: [0, 0, 0] } : weather.sky(skyNow()), cam = stars ? gaze(dt) : updateCamera(p, dt); S.now.stars = starsNow(); if (!stars) { if (S.mode === 'play' || S.mode === 'menu' && S.page !== 'vehicle') cam.fov = 2 * Math.atan(Math.tan(cam.fov / 2) * Math.tan(S.fov * Math.PI / 360)); if (W < H) cam.fov = 2 * Math.atan(Math.tan(cam.fov / 2) * Math.min(1.75, .95 * H / W)); else if (W > 2.4 * H) cam.fov = 2 * Math.atan(Math.tan(cam.fov / 2) * Math.sqrt(2.4 * H / W)); } gfx.begin(cam, sky, S.time);
+    if (S.mode !== 'menu') if ((S.clock += dt / DAY) >= 1) { S.clock--; S.days++; } const stars = S.mode === 'menu' && S.page === 'stars', plain = skyNow(); aurora.step(dt, world, car.x, car.z, S.days, plain.night); const sky0 = stars ? { ...aurora.sky(SKIES[2]), cloud: 0, sunCol: [0, 0, 0] } : weather.sky(aurora.sky(plain)), sky = S.now = far_(sky0), cam = stars ? gaze(dt) : updateCamera(p, dt); S.now.stars = starsNow(); if (!stars) { if (S.mode === 'play' || S.mode === 'menu' && S.page !== 'vehicle') cam.fov = 2 * Math.atan(Math.tan(cam.fov / 2) * Math.tan(S.fov * Math.PI / 360)); if (W < H) cam.fov = 2 * Math.atan(Math.tan(cam.fov / 2) * Math.min(1.75, .95 * H / W)); else if (W > 2.4 * H) cam.fov = 2 * Math.atan(Math.tan(cam.fov / 2) * Math.sqrt(2.4 * H / W)); } gfx.begin(cam, sky, S.time); gfx.crowd(S.time, crowd.base, crowd.hot);
     const M = bodyMatrix(p); { const [x, y, z] = vehMesh().lamp, dip = (y + car.c.cg) / 9, o = xform(M, [0, 0, 0]), way = (a, b, c) => xform(M, [a, b, c]).map((v, i) => v - o[i]); gfx.headlights([1, -1].map(e => xform(M, [x * e, y, z])), [1, -1].map(e => way(x ? e * .055 : 0, -dip, 1))); }   // one beam per lamp; a bike's two are the same lamp
     const braking = input.brake > .1 && S.mode === 'play' && !car.reverse, lights = sky.lights; gfx.taillights(xform(M, vehMesh().tail), [-M[8], -M[9] - .3, -M[10]], lights * (braking ? .8 : .36));
     const zap = weather.light, glow = !S.boom ? zap?.p : Math.max(0, 1 - S.boom.t * 1.3) + (.3 + Math.random() * .15) * clamp((WRECK - S.boom.t) * 2, 0, 1), blaze = () => gfx.firelight(S.boom ? [p.x, p.y + 1.5, p.z] : zap.at, glow); if (glow) blaze();
     if (world.skyline) { const q = S.skyAt; if (!q || Math.hypot(q[0] - cam.pos[0], q[1] - cam.pos[1], q[2] - cam.pos[2]) > 160) { const m = new Mesh(4400); world.skyline(m, ...cam.pos); if (horizon) gfx.free(horizon); horizon = gfx.upload(m); S.skyAt = cam.pos.slice(); } }
-    if (horizon) gfx.horizon(horizon, [cam.pos[0], world.skyline ? cam.pos[1] : 0, cam.pos[2]], sky, lerp(world.map.id === 'moon' ? .42 : lerp(.62, .5, sky.night), 1, weather.k.sky ? smooth(0, .8, weather.a) * (weather.k.sky.far > 300 ? .5 : 1) : 0));
-    if (stars) return drawHud(); cast.lamps(life, cam, sky, dt);
-    for (const c of visibleChunks(cam.pos[0], cam.pos[2], gfx.fwd, sky.far, 2)) gfx.draw(c);
+    const mist = lerp(world.map.id === 'moon' ? .42 : lerp(.62, .5, sky.night), 1, weather.k.sky ? smooth(0, .8, weather.a) * (weather.k.sky.far > 300 ? .5 : 1) : 0); if (horizon) gfx.horizon(horizon, [cam.pos[0], world.skyline ? cam.pos[1] : 0, cam.pos[2]], sky, mist);
+    if (stars) return drawHud(); if (vista) gfx.vista(vista, sky, world.skyline ? mist : 1); cast.lamps(life, cam, sky, dt);
+    for (const c of visibleChunks(cam.pos[0], cam.pos[2], gfx.fwd, sky.view ?? sky.far, 2)) gfx.draw(c);
     if (world.map.water) gfx.draw(water, Mat.trs(Math.round(cam.pos[0] / 26) * 26, Math.sin(S.time * .8) * .08, Math.round(cam.pos[2] / 26) * 26), [S.time * .03, S.time * .021]);
     for (const o of world.loose) { const dx = o.x - cam.pos[0], dz = o.z - cam.pos[2]; if (dx * dx + dz * dz < 260 * 260 && dx * gfx.fwd[0] + dz * gfx.fwd[2] > -4) gfx.draw(looseMesh[o.kind], Mat.trs(o.x, o.y, o.z, o.yaw, o.pitch || 0, o.roll || 0)); }
     for (const p of poles) { const dx = p.x - cam.pos[0], dz = p.z - cam.pos[2]; if (dx * dx + dz * dz < 200 * 200 && dx * gfx.fwd[0] + dz * gfx.fwd[2] > -12) gfx.draw(p.mesh, Mat.mul(Mat.trs(p.x, p.y, p.z, p.way, p.tip, 0), Mat.trs(0, 0, 0, p.o.yaw - p.way))); }
+    if (S.stage?.race) { view3.draw(S.stage.race, cam, sky, a); view3.lamps(S.stage.race, S.stage.lit); }
     cast.draw(life, cam, sky, S.time, { rain: weather.k.rain && weather.a > .5 });
     // Tyre marks: leave out the ones too thin on screen to draw whole, and soften the ones that nearly are.
     const F0 = H / 2 / Math.tan(cam.fov / 2); for (const [lo, hi, k] of [[.7, 1.6, .74], [1.6, 1e9, .52]]) { dyn.n = 0; for (const [m, n] of skids) {
       const dx = n.x - m.x, dz = n.z - m.z, l = Math.hypot(dx, dz) || 1, X = m.x - cam.pos[0], Z = m.z - cam.pos[2], D = Math.hypot(X, Z) || 1, across = Math.abs(dz * X - dx * Z) / l / D, px = .2 * F0 / D * Math.hypot(Math.sqrt(Math.max(0, 1 - across * across)), across * Math.max(.3, cam.pos[1] - m.h) / D); if (px < lo || px >= hi) continue;
       const u = dz / l * .1, v = -dx / l * .1; dyn.quad([m.x + u, m.h + .07, m.z + v], [n.x + u, n.h + .07, n.z + v], [n.x - u, n.h + .07, n.z - v], [m.x - u, m.h + .07, m.z - v], T.white); } gfx.darken(dyn, k); }
     dyn.n = 0; { const c = [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([l, f]) => [l * (car.c.w + .07), f * (car.c.len + .05)]).map(([l, f]) => { const x = p.x + Math.sin(p.yaw) * f + Math.cos(p.yaw) * l, z = p.z + Math.cos(p.yaw) * f - Math.sin(p.yaw) * l; return [x, world.ground(x, z).h + .09, z]; }); if (S.cam < 2 || S.boom) { dyn.quad(...c, T.white); gfx.darken(dyn, .42); dyn.n = 0; } }
-    const st = S.stage; if (st && st.phase !== 'done') { const r = st.s.road, i = st.s.cps[st.cp], w = r.half + .6; if (Math.hypot(r.x[i] - p.x, r.z[i] - p.z) < 300 && st.cp < st.s.cps.length - 1) for (const e of [1, -1]) { const x = r.x[i] + r.tz[i] * w * e, z = r.z[i] - r.tx[i] * w * e, y = r.y[i]; dyn.box(x - .13, y - .5, z - .13, x + .13, y + 2.6, z + .13, T.post); dyn.quad([x, y + 2.6, z], [x + r.tz[i] * e * -1.3, y + 2.3, z + r.tx[i] * e * 1.3], [x + r.tz[i] * e * -1.3, y + 2, z + r.tx[i] * e * 1.3], [x, y + 1.7, z], T.brake, [255, 200, 90]); } }
+    const st = S.stage; if (st && !st.race && st.phase !== 'done') { const r = st.s.road, i = st.s.cps[st.cp], w = r.half + .6; if (Math.hypot(r.x[i] - p.x, r.z[i] - p.z) < 300 && st.cp < st.s.cps.length - 1) for (const e of [1, -1]) { const x = r.x[i] + r.tz[i] * w * e, z = r.z[i] - r.tx[i] * w * e, y = r.y[i]; dyn.box(x - .13, y - .5, z - .13, x + .13, y + 2.6, z + .13, T.post); dyn.quad([x, y + 2.6, z], [x + r.tz[i] * e * -1.3, y + 2.3, z + r.tx[i] * e * 1.3], [x + r.tz[i] * e * -1.3, y + 2, z + r.tx[i] * e * 1.3], [x, y + 1.7, z], T.brake, [255, 200, 90]); } }
     const F = world.map.flyer; if (F) { const [kind, n, up, cx, cz, r] = F, f = flyer(kind), base = world.terrain(cx, cz) + up; for (let i = 0; i < n; i++) {
       const a = S.time * { dragon: .13, sleigh: .09, ufo: .11, blimp: .025, balloon: .008 }[kind] + i * 6.2832 / n + 1, rr = r * (1 - .35 * (i % 2)), M = Mat.trs(cx + Math.sin(a) * rr, base + 9 * Math.sin(a * 3 + i), cz + Math.cos(a) * rr, f.spin ? S.time * f.spin : a + 1.571, 0, kind === 'dragon' ? -.25 : 0, kind === 'dragon' ? 1.5 : 1); gfx.draw(f.body, M);
       if (f.wing) for (const e of [1, -1]) { const flap = Math.sin(S.time * 3.4) * .6 + .1; gfx.draw(f.wing, Mat.mul(M, Mat.mul(e > 0 ? Mat.trs(1.2, .8, 1) : new Float32Array([-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -1.2, .8, 1, 1]), Mat.trs(0, 0, 0, 0, 0, flap)))); }
@@ -603,6 +650,7 @@ function boot() {
       hand(dyn, p, d, c.glove); const e = h.elbow, w = p.map((v, j) => v + (e[j] - v) * .12 - (j === 2 ? .015 : 0)); limb(dyn, p, w, .024, tone(c.glove, .9), T.white, .026); limb(dyn, w, e, .031, c.sleeve, T.white, .05); if (look.yaw || look.pitch) { const s = i ? -1 : 1; limb(dyn, e, [o.eye[0] + s * .2, o.eye[1] - .24, o.eye[2] - .12], .05, c.sleeve, T.white, .07); }
     }); gfx.drawNow(dyn);
   }
+  const altitude = () => S.mph ? `${Math.round(car.y * 3.28084 / 10) * 10} FT` : `${Math.round(car.y)} M`;
   function drawHud() {
     const g = hud.g, t = sound.t, st = S.stage; g.clearRect(0, 0, W, H); g.imageSmoothingEnabled = false;
     if (S.mode === 'title' || S.mode === 'starting') {
@@ -612,54 +660,59 @@ function boot() {
     }
     const inside = S.cam === 3 && !S.boom && !(S.mode === 'menu' && S.page === 'vehicle'), touching = $('touch').style.display === 'block';
     if (S.mode === 'menu' && S.page === 'vehicle') { const v = veh(); hud.hits = hud.picker(v.name, v.engine, v.blurb, `${S.vehicle + 1}/${VEHICLES.length}`, W, H, [() => setVehicle(-1), () => setVehicle(1), resume], skinsOf(v), paintNo(), setSkin, pad.used && `${pad.name(0)} DRIVE   ${pad.name(7)} REV   [dpaddown] PAINT`); return; }
-    const target = st && st.phase !== 'done' ? { x: st.s.road.x[st.s.cps[st.cp]], z: st.s.road.z[st.s.cps[st.cp]] } : null, low = touching ? H * .36 : 0, ms = 54;
+    const dots = st?.race ? view3.dots(st.race) : [], target = st && !st.race && st.phase !== 'done' ? { x: st.s.road.x[st.s.cps[st.cp]], z: st.s.road.z[st.s.cps[st.cp]] } : null, low = touching ? H * .36 : 0, ms = 54;
     if (S.mode === 'menu' && S.page === 'stars') return drawStarMap();
-    if (S.mode === 'menu' && S.page === 'map') return hud.fullMap(W, H, world, car, st, S.time % .8 < .5);
-    S.mapAt = inside ? [W - ms - 8, 8] : [8, H - ms - 8 - low]; hud.minimap(...S.mapAt, ms, car, target);       // clear of the dashboard
+    if (S.mode === 'menu' && S.page === 'map') return hud.fullMap(W, H, world, car, st, S.time % .8 < .5, dots);
+    S.mapAt = inside ? [W - ms - 8, 8] : [8, H - ms - 8 - low]; hud.minimap(...S.mapAt, ms, car, target, dots);       // clear of the dashboard
     if (!inside || touching) hud.tacho(W - 44, H - 52 - low, t, speed(), car.reverse, S.mph ? 'MPH' : 'KM/H');
     if (S.loading !== undefined) { hud.box(0, 0, W, H, '#0c0d12'); hud.text(MAPS[S.loading].name, W / 2, H * .4, { k: 2, a: .5, c: ORANGE }); return hud.text('BUILDING...', W / 2, H * .4 + 24, { a: .5 }); }
     if (S.mode === 'menu' && S.page === 'bench') {
       const b = S.bench, v = veh(), last = b.last && benchRows(v, b.last, S.mph); g.fillStyle = 'rgba(8,8,14,.45)'; g.fillRect(0, 0, W, H); hud.hits = [{ x: 0, y: 0, w: W, h: H, i: 0, act: () => open('setup') }];
       return hud.bench(v.name, benchRows(v, b.now ?? {}, S.mph).map((r, i) => [r[0], r[1], last?.[i][1], b.now || i !== 5 ? r[2] : null, benchOk(r, v)]), b.at, W, H, pad.used ? `${pad.name(0)} AGAIN  ${pad.name(1)} BACK  [dpadx] VEHICLE` : '[enter] AGAIN  [esc] BACK  [left][right] VEHICLE');
     }
-    if (S.mode === 'menu') { g.fillStyle = 'rgba(8,8,14,.45)'; g.fillRect(0, 0, W, H); const items = menuItems(); S.sel = Math.min(S.sel, items.length - 1); hud.menu({ main: 'LOOSE GRAVEL', handling: 'HANDLING', setup: 'CAR SETUP', steering: 'STEERING', options: 'OPTIONS', worlds: 'WORLDS', radio: 'RADIO', ipad: 'IPAD' }[S.page], items, S.sel, W, H, (/radio|ipad|setup/.test(S.page) && S.toastT > 0 ? S.toast : items[S.sel].hint) ?? (W < 300 ? 'TAP TO CHANGE' : S.page === 'main' ? pad.used ? `${pad.name(0)} SELECT   ${pad.name(1)} BACK` : '[lmb] SHIFTS UP   [rmb] SHIFTS DOWN' : pad.used ? '[dpadx] TO CHANGE' : '[mouse] OR [arrows]'), S.page === 'steering' && W >= 400 ? 5 : undefined); if (S.page === 'steering') drawSteering(); return; }
-    if (st) {
-      hud.panel(3, 3, Math.max(100, st.s.name.length * 6 + 11), 45); hud.text(st.s.name, 8, 8); hud.text(clock(Math.max(0, st.t)), 8, 19, { k: 2, c: st.phase === 'done' ? ORANGE : INK }); hud.text(`${st.cp}/${st.s.cps.length}`, 8, 37, { c: DIM });
+    if (S.mode === 'menu') { if (S.page !== 'camera') { g.fillStyle = 'rgba(8,8,14,.45)'; g.fillRect(0, 0, W, H); } const items = menuItems(); S.sel = Math.min(S.sel, items.length - 1); hud.menu({ main: 'LOOSE GRAVEL', handling: 'HANDLING', setup: 'CAR SETUP', steering: 'STEERING', options: 'OPTIONS', camera: 'CAMERA', worlds: 'WORLDS', race: 'RACE', season: '2026 SEASON', radio: 'RADIO', ipad: 'IPAD' }[S.page], items, S.sel, W, H, (/radio|ipad|setup/.test(S.page) && S.toastT > 0 ? S.toast : items[S.sel].hint) ?? (W < 300 ? 'TAP TO CHANGE' : S.page === 'main' ? pad.used ? `${pad.name(0)} SELECT   ${pad.name(1)} BACK` : '[lmb] SHIFTS UP   [rmb] SHIFTS DOWN' : pad.used ? '[dpadx] TO CHANGE' : '[mouse] OR [arrows]'), /steering|camera/.test(S.page) && W >= 400 ? 5 : undefined); if (S.page === 'steering') drawSteering(); return; }
+    if (st?.race) view3.hud(hud, st.race, st, W, H, { inside, ask, best: st.record });
+    else if (st) {
+      hud.panel(3, 3, Math.max(100, st.s.name.length * 6 + 11), 45); hud.text(st.s.name, 8, 8); hud.text(clock(Math.max(0, st.t)), 8, 19, { k: 2, c: st.phase === 'done' ? ORANGE : INK }); hud.text(`${st.cp}/${st.s.cps.length}`, 8, 37, { c: DIM }); if (world.map.altitude) hud.text(altitude(), Math.max(100, st.s.name.length * 6 + 11) - 2, 37, { a: 1, c: DIM });
       if (st.splitT > 0 && st.phase === 'run') hud.text(st.split, W / 2, 54, { a: .5, c: st.ahead ? '#9fe08a' : '#ff6a5a' });
       if (st.phase === 'countdown' && st.t > -3) hud.text(Math.ceil(-st.t), W / 2, H * .32, { k: 6, a: .5, c: ORANGE });
       if (st.phase === 'done') { const y = H * .27; hud.panel(W / 2 - 92, y, 184, 78); hud.text(st.medal || 'FINISHED', W / 2, y + 10, { k: 2, a: .5, c: { GOLD: '#ffd34d', SILVER: '#dfe6f0', BRONZE: '#e0965a' }[st.medal] ?? INK }); hud.text(clock(st.t), W / 2, y + 30, { k: 2, a: .5 }); hud.text(st.record ? 'NEW BEST TIME' : `BEST ${clock(S.best[bestKey(st.k)].t)}`, W / 2, y + 50, { a: .5, c: ORANGE }); hud.text(`${ask('[enter]', 2)} TO CARRY ON`, W / 2, y + 63, { a: .5, c: DIM }); }
-    } else { hud.text(veh().name, 8, 8); hud.text((world.streetName?.(car.x, car.z) || SURF[car.surf].name) + (weather.white > .4 && !/snow|ice/.test(car.surf) ? ', SNOWY' : weather.wet > .3 ? ', WET' : '') + (S.pilot ? '  AUTOPILOT' : ''), 8, 19, { c: DIM }); }
+    } else { hud.text(veh().name, 8, 8); hud.text((world.streetName?.(car.x, car.z) || SURF[car.surf].name) + (weather.white > .4 && !/snow|ice/.test(car.surf) ? ', SNOWY' : weather.wet > .3 ? ', WET' : '') + (world.map.altitude ? `  ${altitude()}` : '') + (S.pilot ? '  AUTOPILOT' : ''), 8, 19, { c: DIM }); }
     if (S.tele) drawTele(52);
     if (st?.phase !== 'done') { const n = paceNote(); if (n) { hud.arrow(W / 2, 8, n.note, n.left); hud.text(n.note.jump ? 'JUMP' : n.note.grade || 'HAIRPIN', W / 2 + 20, 11, { k: n.note.jump || !n.note.grade ? 1 : 2 }); hud.text(Math.max(0, Math.round(n.dist / 10) * 10), W / 2 + 20, 28, { c: DIM }); } }
     if (S.nowT > 0 && music.on && music.ready) {                       // what is on the radio, scrolled if it is long
       const s = music.artist ? `${music.artist} - ${music.title}` : music.title, n = Math.min(s.length, Math.floor((W - 150) / 6), 34), w = n * 6 + 12, over = s.length - n, i = over > 0 ? Math.round(clamp((6 - S.nowT - 1) / 3.6, 0, 1) * over) : 0;
       hud.panel(Math.round(W / 2 - w / 2), 36, w, 27); hud.text(plain(music.station.name).slice(0, n), W / 2, 40, { a: .5, c: ORANGE }); hud.text(s.slice(i, i + n), W / 2, 51, { a: .5 });
     }
-    if (S.toastT > 0) hud.text(S.toast, W / 2, H * .3, { a: .5, k: S.toast.length < 7 ? 3 : 1, c: S.toast.length < 7 ? ORANGE : INK });
-    else { const gt = gateHere(); if (gt !== null && !st) { hud.text(world.stages[gt].name, W / 2, H * .28, { a: .5, k: 2 }); hud.text(world.stages[gt].blurb, W / 2, H * .28 + 18, { a: .5, c: DIM }); if (S.time % 1 < .7) hud.text(`${ask('[enter]', 2)} TO START`, W / 2, H * .28 + 31, { a: .5, c: ORANGE }); } }
+    if (S.toastT > 0 && !(st?.race && st.phase === 'done')) hud.text(S.toast, W / 2, H * .3, { a: .5, k: S.toast.length < 7 ? 3 : 1, c: S.toast.length < 7 ? ORANGE : INK });
+    else { const gt = gateHere(); if (gt === 0 && !st && world.map.grid) { const n = RACE_LAPS[RS[lapsOf(world.map)]]; hud.text(world.map.race?.name ?? 'GRAND PRIX', W / 2, H * .28, { a: .5, k: 2 }); hud.text(`${n} LAP${n > 1 ? 'S' : ''}   ${RS.rivals} RIVALS   ${LEVELS[RS.level][0]}`, W / 2, H * .28 + 18, { a: .5, c: DIM }); if (S.time % 1 < .7) hud.text(`${ask('[enter]', 2)} TO RACE`, W / 2, H * .28 + 31, { a: .5, c: ORANGE }); } else if (gt !== null && !st) { hud.text(world.stages[gt].name, W / 2, H * .28, { a: .5, k: 2 }); hud.text(world.stages[gt].blurb, W / 2, H * .28 + 18, { a: .5, c: DIM }); if (S.time % 1 < .7) hud.text(`${ask('[enter]', 2)} TO START`, W / 2, H * .28 + 31, { a: .5, c: ORANGE }); } }
     if (car.speed < 1 && car.reverse === false && t.gear === 0 && !S.auto) hud.text(`${ask('[lmb] OR [x]', 5)} FOR FIRST GEAR`, W / 2, H * .62, { a: .5 });
     if (ctx?.state === 'suspended') { hud.text('CLICK OR PRESS A KEY ONCE', W / 2, H * .5, { a: .5, c: ORANGE }); hud.text('THE BROWSER WANTS IT TO START THE ENGINE', W / 2, H * .5 + 12, { a: .5, c: DIM }); }
   }
 
   const flyers = new Map(), flyer = k => { let f = flyers.get(k); if (!f) { f = FLYERS[k](); f.body = gfx.upload(f.body); if (f.wing) f.wing = gfx.upload(f.wing); flyers.set(k, f); } return f; };
-  function dress() { S.skyAt = null; if (horizon) gfx.free(horizon); horizon = world.map.backdrop ? gfx.upload(buildBackdrop(world.map.backdrop)) : null; visibleChunks(car.x, car.z, null, 300, 99); }
+  // On a mountain you see to the horizon: the haze thins out far beyond the land that is drawn in full, and closes in with the weather.
+  let vista = null; const far_ = s => { const m = world.map; if (!m.vista) return s; const f = clamp((s.far - 250) / (m.view - 250), 0, 1); return { ...s, view: Math.min(s.far, m.view), far: s.far * (m.haze / s.far) ** f }; };
+  function dress() { if (vista) gfx.free(vista); vista = world.map.vista ? gfx.upload(world.map.vista(world)) : null; S.skyAt = null; if (horizon) gfx.free(horizon); horizon = world.map.backdrop ? gfx.upload(buildBackdrop(world.map.backdrop)) : null; visibleChunks(car.x, car.z, null, 300, 99); }
   // Travel to another world: build it, drop the old one, and park at its first stage.
   function loadMap(i) {
-    S.stage = null; S.boom = null; S.wet = 0; S.pilot = false; S.noteKey = null; S.flight = false; for (const p of poles) gfx.free(p.mesh); poles.length = 0; S.cut = []; car.felled = null; for (const c of chunks.values()) gfx.free(c); chunks.clear(); parts.length = skids.length = 0; mapIndex = i;
-    world = car.w = pilot.w = makeWorld(MAPS[i]); life = awake(); store.set('map', world.map.id); SKIES = world.map.skies; S.clock = DAWN[world.map.sky]; S.days = 0; hud.makeMap(world); weather.enter(world.map, world); if (!weather.choices().includes(weather.mode)) weather.mode = 'auto'; parkAtStart(); dress(); S.chatAt = S.time + 4;
+    leaveStage(); S.boom = null; S.wet = 0; S.pilot = false; S.noteKey = null; S.flight = false; for (const p of poles) gfx.free(p.mesh); poles.length = 0; S.cut = []; car.felled = null; for (const c of chunks.values()) gfx.free(c); chunks.clear(); parts.length = skids.length = 0; mapIndex = i;
+    world = car.w = pilot.w = makeWorld(MAPS[i]); life = awake(); crowd.enter(world); store.set('map', world.map.id); SKIES = world.map.skies; S.clock = DAWN[world.map.sky]; S.days = 0; hud.makeMap(world); aurora.enter(); weather.enter(world.map, world); if (!weather.choices().includes(weather.mode)) weather.mode = 'auto'; parkAtStart(); dress(); S.chatAt = S.time + 4;
   }
-  function travel(i) { if (S.loading !== undefined) return; if (i === mapIndex) return resume(); S.loading = i; setTimeout(() => { try { loadMap(i); } finally { S.loading = undefined; } resume(); toast(world.map.name, 3); }, 60); }
+  function travel(i, then) { if (S.loading !== undefined) return; if (i === mapIndex) return resume(); S.loading = i; setTimeout(() => { try { loadMap(i); } finally { S.loading = undefined; } resume(); toast(world.map.name, 3); then?.(); }, 60); }
   dress();
   function frame(now) {
     requestAnimationFrame(frame);
     const dt = clamp((now - last) / 1000, 0, .1); last = now; S.time += dt; S.toastT -= dt; if (S.mode === 'play') S.nowT = (S.nowT || 0) - dt; { const k = S.boom ? .1 : talking?.until > ctx?.currentTime ? .4 : 1, main = (S.volume / 10) ** .8; music.mix(ipad.playing && ipad.volume ? 0 : k, main, dt); ipad.mix(k, main, dt); } S.frames = (S.frames || 0) + 1;
+    if (S.mode !== 'menu') crowd.step(dt, car, S.stage, gfx.cam?.pos);
     if (S.mode === 'play') simulate(dt); else { if (S.mode === 'title') living(dt); readInput(0); pad.rumble(0, 0, now); if (S.mode === 'menu') stepBench(); if (S.mode === 'menu' && S.page === 'vehicle') sound.send({ ctl: [Math.max(padGas, has('ArrowUp', 'KeyW') ? 1 : 0), 0, 1, 0, 0, 1, 0] }); }
     moveWindows(dt); if (ctx?.state === 'running') mixFx();
     render(dt); if (ctx?.state === 'running' && gfx.cam) murmur?.step(life, gfx.cam, gfx.right, { on: S.mode === 'play', out: openness(), night: S.now.night, car, rain: weather.a * (weather.k.rain || 0) });
+    if (ctx?.state === 'running' && gfx.cam) crowd.sound(gfx.cam.pos, gfx.right, veh().name, openness(), S.mode === 'play');
   }
   document.addEventListener('visibilitychange', () => { music.hide(document.hidden); ipad.hide(document.hidden); if (document.hidden && S.mode === 'play') pause(); });
   hudCanvas.focus(); requestAnimationFrame(frame);
-  if (qs.has('debug')) window.game = { get life() { return life; }, get murmur() { return murmur; }, cast, tele, runBench, travel, pad, input: () => input, ipad, mate, look, weather, setWeather, music, nerves, gasps, get mouth() { return mouth; }, get engineBus() { return engineBus; }, hits: () => hud.hits, S, car, get world() { return world; }, loadMap, sound, gfx, zoomCam, camera, press, startStage, place, setCam, setVehicle, setSkin, paintNo, open, TUNE, vehMesh, begin, chunks, clips, say, get ctx() { return ctx; } };
+  if (qs.has('debug')) window.game = { crowd, aurora, get life() { return life; }, get murmur() { return murmur; }, cast, tele, runBench, travel, pad, input: () => input, ipad, mate, look, weather, setWeather, music, nerves, gasps, get mouth() { return mouth; }, get engineBus() { return engineBus; }, hits: () => hud.hits, S, car, get world() { return world; }, loadMap, sound, gfx, zoomCam, camera, press, startStage, startRace, RS, view3, place, setCam, setVehicle, setSkin, paintNo, open, TUNE, vehMesh, begin, chunks, clips, say, get ctx() { return ctx; } };
 }
 setTimeout(() => { try { boot(); $('msg').remove(); } catch (e) { console.error(e); $('msg').textContent = 'Could not start: ' + e.message; } }, 30);
 }

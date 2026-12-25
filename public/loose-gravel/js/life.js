@@ -13,6 +13,7 @@ const DRIVERS_OF = {
 // keep: which side they drive on, 1 left, -1 right. cars: how many within reach where it is busiest, kinds: how common each is. pace(road, sample): metres per second.
 // flow and busy (w, x, z, road): 0 to 1, how much traffic and how many people belong here. walk: metres from the edge of the road. herds: [animal, herds, fewest, most, where].
 const bySurf = (t, d = 11) => (r, i) => t[r.surf[i]] ?? d, dryLand = (w, x, z) => w.forest(x, z) < .45, woods = (w, x, z) => w.forest(x, z) > .3;
+const byStart = (w, x, z) => { const r = w.roads[0], i = w.stages[0].start; return Math.hypot(x - r.x[i], z - r.z[i]) < 260 ? 1 : .2; };      // on a mountain, everybody is at the start
 const LIFE = {
   island: { keep: 1, cars: 13, kinds: { hatch: 3, saloon: 2, suv: 2, pickup: 1, van: 2, tractor: 2, camper: 1, bike: 2 }, pace: bySurf({ tarmac: 16, gravel: 12, snow: 8 }), who: 'casual', people: 34, busy: (w, x, z) => z > 1000 && x > 60 && x < 860 ? 1 : .16, walk: 1.5,
     herds: [['sheep', 5, 4, 9, dryLand], ['cow', 2, 3, 5, dryLand], ['deer', 2, 2, 4, woods]], birds: ['gull', 3], soar: ['gull', 6] },
@@ -31,6 +32,13 @@ const LIFE = {
     flow: (w, x, z) => w.town(x, z) ? 1 : .4, likes: r => [1, 1, 1, .6, .8, .28, .05][r.k], who: 'casual', people: 52, busy: (w, x, z, r) => r && (r.k === 0 || r.k === 3) ? 0 : [.03, .3, 1][w.town(x, z)], walk: .85,
     herds: [['deer', 3, 2, 5, (w, x, z) => w.coverAt(x, z) !== 4 && w.town(x, z) < 2], ['goose', 2, 5, 10, (w, x, z) => w.coverAt(x, z) === 2]], birds: ['crow', 3], soar: ['vulture', 4] },
   jumps: { keep: -1, cars: 0, kinds: {}, who: 'casual', people: 40, busy: (w, x, z) => box2(x + 30, z) < 260 ? 1 : .5, walk: 3.4, herds: [], birds: ['crow', 3], soar: ['vulture', 4] },
+  gp: { keep: -1, cars: 0, kinds: {}, people: 0, herds: [], birds: ['crow', 3], soar: ['crow', 3] },
+  hillclimb: { keep: -1, cars: 9, kinds: { suv: 5, saloon: 3, camper: 2, pickup: 3, van: 1, bike: 1 }, pace: () => 12, who: 'casual', people: 26, busy: (w, x, z) => w.map.places.some(p => Math.hypot(p[1] - x, p[2] - z) < 170) ? 1 : .04, walk: 2.2,
+    herds: [['goat', 4, 4, 9, (w, x, z) => w.terrain(x, z) > 3600], ['deer', 3, 2, 5, (w, x, z) => w.terrain(x, z) < 3500]], birds: ['crow', 3], soar: ['vulture', 3] },
+  bachelor: { keep: -1, cars: 0, kinds: {}, who: 'parka', people: 30, busy: byStart, walk: 3.4, herds: [['deer', 3, 2, 5, woods]], birds: ['crow', 2], soar: ['crow', 3] },
+  helens: { keep: -1, cars: 0, kinds: {}, who: 'casual', people: 30, busy: byStart, walk: 3.4, herds: [['deer', 3, 3, 7, dryLand]], birds: ['crow', 2], soar: ['vulture', 3] },
+  pikes: { keep: -1, cars: 0, kinds: {}, who: 'parka', people: 30, busy: byStart, walk: 3.4, herds: [['goat', 3, 3, 7, dryLand], ['deer', 2, 2, 5, woods]], birds: ['crow', 2], soar: ['vulture', 3] },
+  fuji: { keep: -1, cars: 0, kinds: {}, who: 'casual', people: 30, busy: byStart, walk: 3.4, herds: [['deer', 2, 2, 4, woods]], birds: ['crow', 2], soar: ['crow', 3] },
   proving: { keep: -1, cars: 0, kinds: {}, people: 0, herds: [], birds: ['crow', 2], soar: null },
 };
 const BEASTS = { sheep: { v: 5.5, call: 'baa', r: .5 }, goat: { v: 6, call: 'baa', r: .45 }, cow: { v: 5, call: 'moo', r: .8 }, horse: { v: 12, r: .8 }, deer: { v: 13, r: .5 }, reindeer: { v: 11, r: .6 }, camel: { v: 7, r: .9 }, dog: { v: 9, r: .4 }, fox: { v: 9, r: .3 }, goose: { v: 3, r: .3, call: 'honk' } };
@@ -39,7 +47,7 @@ const pickOf = (o, R = Math.random) => { let n = 0; for (const k in o) n += o[k]
 
 class Life {
   constructor(world, { traffic = 2, people = 1 } = {}) {
-    this.w = world; world.life = this; this.c = LIFE[world.map.id] ?? LIFE.proving; this.traffic = traffic; this.peopled = people; this.time = 0; this.cars = []; this.folk = []; this.herds = []; this.flocks = []; this.events = []; this.gap = 9; this.cheer = 0; this.at = null; this.id = 0; this.shut = null;
+    this.w = world; world.life = this; this.c = LIFE[world.map.id] ?? (world.map.f1 ? LIFE.gp : LIFE.proving); this.traffic = traffic; this.peopled = people; this.time = 0; this.cars = []; this.folk = []; this.herds = []; this.flocks = []; this.events = []; this.gap = 9; this.cheer = 0; this.at = null; this.id = 0; this.shut = null;
     this.join(); this.lights(); this.crowd();
   }
   // ---- the road network ----------------------------------------------------------
@@ -427,8 +435,14 @@ const ENGINES = {
   heavy: { cyl: 6, idle: 600, red: 2400, up: 1950, down: 1100, top: [4, 6.5, 10, 15, 22, 31], ring: 62, fade: .013, uneven: .14, clack: .5, base: 1200, cut: 1500, vol: 1.6 }, tractor: { cyl: 3, idle: 700, red: 2200, up: 2000, down: 1000, top: [3, 6, 11], ring: 70, fade: .014, uneven: .2, clack: .5, base: 1300, cut: 1500, vol: 1.5 },
   sled: { cyl: 4, idle: 1700, red: 8000, up: 1e9, down: 0, top: [19], ring: 330, fade: .003, uneven: .25, clack: .15, base: 4500, cut: 2600, vol: .9 }, motor: { whine: 1, idle: 0, red: 9000, up: 1e9, down: 0, top: [15], base: 5000, cut: 3000, vol: .6 },
 };
-const ENGINE_OF = { hatch: 'four', saloon: 'four', taxi: 'diesel', suv: 'six', pickup: 'eight', van: 'diesel', camper: 'diesel', lorry: 'heavy', bus: 'heavy', tractor: 'tractor', snowmobile: 'sled', rover: 'motor' };
+// The field in a race (js/race.js): they change up late. top: metres per second at the red line in each gear.
+Object.assign(ENGINES, {
+  v10: { snap: .05, cyl: 10, idle: 4200, red: 17500, up: 16600, down: 10500, top: [20, 29, 39, 49, 60, 71, 82], ring: 620, fade: .0018, uneven: .07, clack: .05, base: 9000, cut: 4600, vol: 1.6 },
+  racer: { snap: .16, cyl: 6, idle: 1000, red: 7400, up: 6900, down: 4000, top: [17, 27, 38, 51, 66, 86], ring: 170, fade: .005, uneven: .16, clack: .04, base: 3500, cut: 1900, vol: 1.15 }, moto: { snap: .08, cyl: 4, idle: 1500, red: 13500, up: 12600, down: 7500, top: [24, 36, 48, 60, 72, 88], ring: 380, fade: .0028, uneven: .08, clack: .06, base: 7000, cut: 3600, vol: 1 },
+});
+const ENGINE_OF = { v10: 'v10', racer: 'racer', moto: 'moto', hatch: 'four', saloon: 'four', taxi: 'diesel', suv: 'six', pickup: 'eight', van: 'diesel', camper: 'diesel', lorry: 'heavy', bus: 'heavy', tractor: 'tractor', snowmobile: 'sled', rover: 'motor' };
 const LOUD = .8;       // of all of them, next to your own
+const ROAR = .85;      // the air behind a Grand Prix car
 // Two dozen turns of an engine that join up end to end. Played faster or slower, that is any rpm.
 function engineLoop(ctx, E) {
   const rate = ctx.sampleRate, turn = Math.round(rate * 120 / E.base), n = turn * 12, b = ctx.createBuffer(1, n, rate), d = b.getChannelData(0), R = rng(E.base + (E.cyl ?? 0)), w = 6.2832 / rate;
@@ -437,17 +451,55 @@ function engineLoop(ctx, E) {
   let m = 0, e = 0; for (const v of d) m += v / n; for (let i = 0; i < n; i++) { d[i] -= m; e += d[i] * d[i] / n; } e = .2 / Math.sqrt(e); for (let i = 0; i < n; i++) d[i] *= e; return b;
 }
 
+// Rivals in a race (js/race.js) are heard through the same simulation as your own engine: a worker holds it at a few speeds, listens from the roadside, and each take becomes a loop.
+// core: an engineCore from js/engine.js. e: one of FO_ENGINES. Gives { red, idle, takes: [{ rpm, d }] }, from tick-over to the red line.
+function engineTakes(core, e) {
+  const B = 128, tel = () => core.tel(), run = (n, gas, v, clutch = 0) => { const o = new Float32Array(n * B); let rpm = 0; for (let i = 0; i < n; i++) { core.msg({ ctl: [gas, 0, clutch, v, 0, 4, 0] }); const b = core.render(B); for (let j = 0; j < B; j++) o[i * B + j] = (b[2 * j] + b[2 * j + 1]) / 2; rpm += tel()[0] / n; } return { rpm, d: o }; };
+  core.msg({ volume: .85, mic: 0 }); const takes = []; let red = 0, idle = 0;
+  const loop = ({ rpm, d }) => { const n = d.length, x = Math.min(4096, n >> 2), o = d.slice(0, n - x); for (let i = 0; i < x; i++) { const a = i / x * 1.5708; o[i] = d[i] * Math.sin(a) + d[n - x + i] * Math.cos(a); } let m = 0, q = 0; for (const y of o) m += y / o.length; for (const y of o) q += (y - m) ** 2 / o.length; q = .2 / Math.sqrt(q || 1); for (let i = 0; i < o.length; i++) o[i] = (o[i] - m) * q; return { rpm, d: o }; };
+  // How loud each harmonic of one bank of a real Formula One engine is at the trackside, in dB: the average of five cars passing flat out at Fuji, Interlagos and Silverstone.
+  // The simulation keeps its own beat and roughness, but its balance is pulled to that.
+  const HOWL = [0, -6, -11, -13, -16, -20, -22, -24, -26, -28, -30, -31, -33, -34, -36, -37];
+  const fft = (re, im, sign) => { const N = re.length; for (let i = 1, j = 0; i < N; i++) { let b = N >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b; if (i < j) { [re[i], re[j]] = [re[j], re[i]];[im[i], im[j]] = [im[j], im[i]]; } } for (let s = 2; s <= N; s *= 2) for (let k = 0; k < s / 2; k++) { const w = sign * 6.283185307 * k / s, c = Math.cos(w), q = Math.sin(w); for (let p = k; p < N; p += s) { const o = p + s / 2, x = re[o] * c - im[o] * q, y = re[o] * q + im[o] * c; re[o] = re[p] - x; im[o] = im[p] - y; re[p] += x; im[p] += y; } } };
+  const howl = ({ rpm, d }) => {
+    const N = d.length, re = Float64Array.from(d), im = new Float64Array(N); fft(re, im, -1); const f0 = rpm / 120 * 5 * N / 48000, gain = HOWL.map((h, n) => { let e = 0; const c = (n + 1) * f0; for (let i = Math.floor(c - f0 * .07); i <= c + f0 * .07; i++) e += re[i] ** 2 + im[i] ** 2; return h - 10 * Math.log10(e + 1e-9); });
+    for (let i = 1; i <= N / 2; i++) { const x = Math.max(0, Math.min(HOWL.length - 1.001, i / f0 - 1)), n = Math.floor(x), g = 10 ** ((gain[n] + (gain[n + 1] - gain[n]) * (x - n)) / 20) * (i < f0 ? (i / f0) ** 1.5 : 1); re[i] *= g; im[i] *= g; if (i < N / 2) { re[N - i] = re[i]; im[N - i] = -im[i]; } }
+    re[0] = im[0] = 0; fft(re, im, 1); let q = 0; for (const y of re) q += y * y / N; q = .2 / Math.sqrt(q); return { rpm, d: Float32Array.from(re, y => y * q) };
+  };
+  const fresh = () => { core.msg({ ctl: [0, 0, 0, 0, 0, 1, 0] }); core.msg({ load: [e.id, ...e.cal, 1] }); core.msg({ auto: 0, tc: 0 }); };
+  fresh(); run(150, 0, 0, 1); red = tel()[1]; idle = tel()[15]; takes.push(loop(run(288, 0, 0, 1)));
+  for (const share of [.48, .64, .8, .96]) {
+    fresh(); const want = red * share; let v = 12; run(30, .4, v); core.msg({ shift: 1 }); run(60, .4, v); core.msg({ shift: 1 }); run(60, .6, v);
+    for (let k = 0; k < 14; k++) { v *= Math.min(1.25, Math.max(.8, want / Math.max(200, tel()[0]))); run(16, 1, v); } const t = loop(run(288, 1, v)); takes.push(red > 15000 ? howl(t) : t);
+  }
+  return { red, idle, takes: takes.sort((a, b) => a.rpm - b.rpm).filter((t, i, l) => !i || t.rpm < red * 1.08 && t.rpm > l[i - 1].rpm * 1.08) };          // no runaways, no doubles
+}
+
 class LifeSound {
   constructor(ctx, to, noise) {
     const out = ctx.createGain(); out.connect(to); this.ctx = ctx; this.out = out; this.loops = {}; this.noise = noise; this.next = 0; this.last = 0; const loop = (type, f, q, to = out) => { const s = ctx.createBufferSource(), b = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = noise; s.loop = true; b.type = type; b.frequency.value = f; b.Q.value = q; g.gain.value = 0; s.connect(b).connect(g).connect(to); s.start(0, Math.random()); return { b, g }; };
-    this.engines = [0, 1, 2, 3].map(() => { const p = ctx.createStereoPanner(), g = ctx.createGain(), f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = .4; g.gain.value = 0; f.connect(g).connect(p).connect(out); return { p, g, f, src: null, tyres: loop('bandpass', 900, .6, p), car: null }; }); this.crowd = loop('bandpass', 1050, 1.1); this.hum = loop('lowpass', 170, .3);
+    this.takes = {}; this.engines = [0, 1, 2, 3, 4, 5].map(() => { const p = ctx.createStereoPanner(), g = ctx.createGain(), f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = .4; g.gain.value = 0; f.connect(g).connect(p).connect(out); return { p, g, f, src: null, tyres: loop('bandpass', 900, .6, p), car: null }; }); this.hum = loop('lowpass', 170, .3);
   }
   // Puts another car on one of the voices.
-  man(v, c) { v.src?.stop(); v.src = null; v.car = c; if (!c) return; v.kind = ENGINE_OF[c.kind]; v.E = ENGINES[v.kind]; v.gear = 0; v.last = c.v; v.load = .4; v.fresh = true; if (!v.E) return; const s = v.src = this.ctx.createBufferSource(); s.buffer = this.loops[v.kind] ??= engineLoop(this.ctx, v.E); s.loop = true; s.connect(v.f); s.start(0, Math.random() * s.buffer.duration); while (v.gear < v.E.top.length - 1 && c.v / v.E.top[v.gear] * v.E.red > v.E.up) v.gear++; }
+  man(v, c) {
+    for (const l of v.src ?? []) l.s.stop(); v.src = null; v.car = c; if (!c) return; v.kind = ENGINE_OF[c.kind]; v.E = ENGINES[v.kind]; v.gear = 0; v.last = c.v; v.load = .4; v.fresh = true; if (!v.E) return; const ctx = this.ctx, take = this.takes[c.make?.engine]; v.real = !!take?.bufs;
+    if (v.real) { const E = v.E, k = take.red / E.red; v.E = { ...E, red: take.red * .97, up: E.up * k * .99, down: E.down * k, idle: take.idle, cut: 15000 }; } const bufs = v.real ? take.bufs : [{ rpm: v.E.base, b: this.loops[v.kind] ??= engineLoop(ctx, v.E) }];
+    v.src = bufs.map(({ rpm, b }) => { const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = b; s.loop = true; g.gain.value = 0; s.connect(g).connect(v.f); s.start(0, Math.random() * b.duration); return { s, g, rpm }; }); while (v.gear < v.E.top.length - 1 && c.v / v.E.top[v.gear] * v.E.red > v.E.up) v.gear++;
+  }
+  // Has the engines of a field recorded. Until they are ready, or without workers, the made-up loops stand in.
+  record(names) {
+    const jobs = names.filter(n => !this.takes[n]).map(n => { this.takes[n] = {}; return FO_ENGINES.find(e => e.name === n); }).filter(Boolean); if (!jobs.length) return;
+    try {
+      const w = new Worker(URL.createObjectURL(new Blob([`${engineCore}\n${engineTakes}\nonmessage = m => { const core = engineCore(new WebAssembly.Module(m.data.wasm)); for (const e of m.data.jobs) postMessage({ name: e.name, ...engineTakes(core, e) }); close(); }`], { type: 'text/javascript' })));
+      w.onerror = e => console.warn('No recorded engines for the rivals', e.message);
+      w.onmessage = ({ data: { name, red, idle, takes } }) => { this.takes[name] = { red, idle, bufs: takes.map(({ rpm, d }) => { const b = this.ctx.createBuffer(1, d.length, 48000); b.copyToChannel(d, 0); return { rpm, b }; }) }; for (const v of this.engines) if (v.car?.make?.engine === name) this.man(v, v.car); };
+      w.postMessage({ wasm: Uint8Array.from(atob(FO_WASM), c => c.charCodeAt(0)), jobs });
+    } catch (e) { console.warn('No recorded engines for the rivals', e); }
+  }
   // The rpm a car drives at. It changes up early, like somebody going shopping.
   revs(v, c, dt) {
-    const E = v.E, at = g => c.v / E.top[g] * E.red; v.shift = Math.max(0, (v.shift || 0) - dt); if (!v.shift) { if (v.gear < E.top.length - 1 && at(v.gear) > E.up * (.9 + c.temper * .1)) { v.gear++; v.shift = .35; } else if (v.gear && at(v.gear) < E.down) { v.gear--; v.shift = .25; } }
-    const pull = clamp((c.v - v.last) / Math.max(dt, .001) * .35, -.4, .7), want = v.shift ? .12 : c.brake ? .15 : clamp(.38 + pull, .15, 1); v.last = c.v; v.load += (want - v.load) * damp(9, dt); return Math.max(E.idle, at(v.gear)) * (1 + (c.seed % 11 - 5) * .008);
+    const E = v.E, at = g => c.v / E.top[g] * E.red; v.shift = Math.max(0, (v.shift || 0) - dt); if (!v.shift) { if (v.gear < E.top.length - 1 && at(v.gear) > E.up * (.9 + c.temper * .1)) { v.gear++; v.shift = E.snap ?? .35; } else if (v.gear && at(v.gear) < E.down) { v.gear--; v.shift = E.snap ?? .25; } }
+    const pull = clamp((c.v - v.last) / Math.max(dt, .001) * .35, -.4, .7), want = v.shift ? .12 : c.brake ? .15 : clamp(.38 + pull, .15, 1); v.last = c.v; v.load += (want - v.load) * damp(E.snap ? 25 : 9, dt); return Math.max(E.idle, E.snap && !v.gear && !c.brake && c.v > .3 ? E.red * .6 : 0, at(v.gear)) * (1 + (c.seed % 11 - 5) * .008);
   }
   // Hooves: four beats at a walk, two at a trot, and a gallop. gone: how far it has walked, hard: stone or tarmac.
   hoof(o, gone, v, hard, E, right, open, t) {
@@ -457,18 +509,36 @@ class LifeSound {
   tone(t, type, f0, f1, dur, vol, pan = 0, { cut = 6000, wob = 0, rate = 7 } = {}) { const c = this.ctx, o = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain(), p = c.createStereoPanner(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur); f.type = 'lowpass'; f.frequency.value = cut; p.pan.value = clamp(pan, -1, 1); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + Math.min(.03, dur / 4)); g.gain.setValueAtTime(vol, t + dur * .7); g.gain.linearRampToValueAtTime(0, t + dur); if (wob) { const l = c.createOscillator(), a = c.createGain(); l.frequency.value = rate; a.gain.value = wob; l.connect(a).connect(o.frequency); l.start(t); l.stop(t + dur); } o.connect(f).connect(g).connect(p).connect(this.out); o.start(t); o.stop(t + dur + .02); }
   step(life, cam, right, { on = true, out = 1, night = 0, car, rain = 0 } = {}) {
     const c = this.ctx, t = c.currentTime, set = (p, v, k = .06) => p.setTargetAtTime(v, t, k), E = cam.pos, airless = life.c.who === 'suit' ? .3 : 1, ear = (x, y, z) => { const dx = x - E[0], dz = z - E[2], d = Math.hypot(dx, y - E[1], dz); return [d, (dx * right[0] + dz * right[2]) / Math.max(4, d)]; }, open = (.35 + .65 * out) * airless;
-    const dt = clamp(t - this.last, 0, .1); this.last = t; const l = on ? life.cars.filter(c => ENGINE_OF[c.kind] || c.kind === 'cart').map(c => [Math.hypot(c.x - E[0], c.z - E[2]), c]).filter(q => q[0] < 95).sort((a, b) => a[0] - b[0]).slice(0, 4).map(q => q[1]) : [], spare = l.filter(c => !this.engines.some(v => v.car === c));
+    const dt = clamp(t - this.last, 0, .1); this.last = t; if (on && life.racers) this.record([...new Set(life.racers.map(e => e.make.engine))]); const l = on ? [...life.cars, ...life.racers ?? []].filter(c => ENGINE_OF[c.kind] || c.kind === 'cart').map(c => [Math.hypot(c.x - E[0], c.z - E[2]), c]).filter(q => q[0] < (q[1].make ? 450 : 95)).sort((a, b) => a[0] - b[0]).slice(0, life.racers ? 6 : 4).map(q => q[1]) : [], spare = l.filter(c => !this.engines.some(v => v.car === c));
     for (const v of this.engines) {
       if (v.car && !l.includes(v.car)) { set(v.g.gain, 0); set(v.tyres.g.gain, 0); if (!(v.rest > 0)) v.rest = .25; v.rest -= dt; if (v.rest > 0) continue; this.man(v, null); } v.rest = 0; if (!v.car && spare.length) this.man(v, spare.shift()); const q = v.car; if (!q) continue;
-      const [d, pan] = ear(q.x, q.y + 1, q.z), rx = (q.x - E[0]) / d, rz = (q.z - E[2]) / d, away = (q.vx - car.vx) * rx + (q.vz - car.vz) * rz, dop = clamp(343 / (343 + away * 1.6), .7, 1.4), k = clamp(1.1 - d / 90, 0, 1) ** 2 / (1 + d * .05), N = v.E; set(v.p.pan, clamp(pan, -.9, .9));
-      if (N) { const r = this.revs(v, q, dt), p = v.src.playbackRate, x = clamp(r / N.base, .02, 4) * dop; if (v.fresh) p.value = x; else set(p, x, .05); set(v.f.frequency, N.cut * (.55 + v.load * .9 + r / N.red * .8) * (.4 + .6 * out)); set(v.g.gain, q.stun > 1e8 || q.state === 'wreck' ? 0 : k * N.vol * (.45 + .55 * v.load) * (N.whine ? clamp(q.v / 4, 0, 1) : 1) * open * LOUD); } else set(v.g.gain, 0); v.fresh = false; if (q.state === 'wreck') { set(v.tyres.g.gain, 0); continue; }
-      const cart = q.kind === 'cart'; set(v.tyres.b.frequency, cart ? 260 : (500 + q.v * 26) * dop); set(v.tyres.g.gain, k * (cart ? clamp(q.v / 3, 0, 1) * .3 : clamp(q.v / 22, 0, 1) * .34) * open);
+      const [d, pan] = ear(q.x, q.y + 1, q.z), rx = (q.x - E[0]) / d, rz = (q.z - E[2]) / d, away = (q.vx - car.vx) * rx + (q.vz - car.vz) * rz, far = !!q.make, dop = far ? clamp(343 / Math.max(1, 343 + away), .6, 1.7) : clamp(343 / (343 + away * 1.6), .7, 1.4), k = far ? clamp((450 - d) / 130, 0, 1) / (1 + d / 16) : clamp(1.1 - d / 90, 0, 1) ** 2 / (1 + d * .05),
+        // A racing car is loudest from behind: the pipes point there, and so does the roar of the air it leaves. From afar the wind tears at it.
+        tail = far ? (q.vx * rx + q.vz * rz) / Math.max(8, q.v) : 0, aim = far ? (.8 + .36 * tail) * (1 + (Math.random() - .5) * Math.min(.7, d / 180)) : 1, N = v.E; set(v.p.pan, clamp(pan, -.9, .9));
+      if (N) { const r = this.revs(v, q, dt), L = v.src, flut = far ? 1 + (Math.random() - .5) * .014 : 1; let i = 0; while (i < L.length - 2 && r > L[i + 1].rpm) i++; const mix = L.length > 1 ? clamp((r - L[i].rpm) / (L[i + 1].rpm - L[i].rpm), 0, 1) * 1.5708 : 0;
+        L.forEach((l, j) => { const x = clamp(r / l.rpm, .02, 4) * dop * flut, g = j === i ? Math.cos(mix) : j === i + 1 ? Math.sin(mix) : 0; if (v.fresh) { l.s.playbackRate.value = x; l.g.gain.value = g; } else { set(l.s.playbackRate, x, far ? .015 : .05); set(l.g.gain, g, .02); } });
+        set(v.f.frequency, v.real ? Math.min(20000, N.cut * (.35 + .75 * v.load) * (.4 + .6 * out) / (1 + d / 50)) : N.cut * (.55 + v.load * .9 + r / N.red * .8) * (.4 + .6 * out)); set(v.g.gain, q.stun > 1e8 || q.state === 'wreck' ? 0 : k * aim * N.vol * (.45 + .55 * v.load) * (N.whine ? clamp(q.v / 4, 0, 1) : 1) * open * LOUD); } else set(v.g.gain, 0); v.fresh = false; if (q.state === 'wreck') { set(v.tyres.g.gain, 0); continue; }
+      const cart = q.kind === 'cart'; if (v.kind === 'v10') { v.tyres.b.Q.value = .3; set(v.tyres.b.frequency, 1500 * dop / (1 + d / 120)); set(v.tyres.g.gain, k * ROAR * clamp(q.v / 70, 0, 1) ** 1.5 * (.5 + .5 * v.load) * (.5 + .5 * tail) * (1 + (Math.random() - .5) * .5) * open); continue; } v.tyres.b.Q.value = .6; set(v.tyres.b.frequency, cart ? 260 : (500 + q.v * 26) * dop); set(v.tyres.g.gain, k * (cart ? clamp(q.v / 3, 0, 1) * .3 : clamp(q.v / 22, 0, 1) * .34) * open);
     }
     if (on && dt) { for (const c of life.cars) if (c.kind === 'horse' || c.kind === 'cart' || c.kind === 'camel') this.hoof(c, c.spin, c.v, c.kind !== 'camel' && /tarmac|cobble|stone/.test(c.road.surf[c.road.wrap(Math.floor(c.s))]), E, right, open, t); for (const h of life.herds) if (/horse|cow|deer|camel/.test(h.kind)) for (const a of h.all) if (a.v > 2.4) this.hoof(a, a.walk, a.v, false, E, right, open * .6, t); }
-    set(this.crowd.g.gain, on ? clamp(life.cheer * .05, 0, .3) * open * (.8 + .2 * Math.sin(t * 9)) : 0, .15); set(this.hum.g.gain, on && life.c.people ? clamp((life.bustle ?? 0) * life.c.people / 80, 0, 1) * .10 * open : 0, .5);
+    set(this.hum.g.gain, on && life.c.people ? clamp((life.bustle ?? 0) * life.c.people / 80, 0, 1) * .10 * open : 0, .5);
     for (const e of life.events.splice(0)) if (on) this.event(e, ...ear(e.x, e.y + 1, e.z), open, t);
-    // Birdsong by day and crickets by night, where there is anything for them to sit on.
-    if (on && t > this.next) { this.next = t + .5 + Math.random() * (night > .5 ? 1 : 3.4); if (airless < 1 || rain > .4 || life.c.people === 0 || !life.peopled || car.speed > 24 || life.c.who === 'office' && life.bustle > .5) return; const v = .018 * open, pan = Math.random() * 1.6 - .8; if (night > .5) { if (life.c.who !== 'parka') for (let i = 0; i < 3; i++) this.tone(t + i * .07, 'triangle', 4300, 4350, .045, v * .6, pan); } else { const f = 2200 + Math.random() * 1900, n = 2 + Math.random() * 4 | 0; for (let i = 0; i < n; i++) this.tone(t + i * .13, 'sine', f * (1 + Math.random() * .2), f * (.75 + Math.random() * .6), .09, v, pan); } }
+    this.wreck(life, E, right, on, open, t);
+    // Birdsong by day, where there is anything for them to sit on.
+    if (on && t > this.next) { this.next = t + .5 + Math.random() * 3.4; if (night > .5 || airless < 1 || rain > .4 || life.c.people === 0 || !life.peopled || car.speed > 24 || life.c.who === 'office' && life.bustle > .5) return; const v = .018 * open, pan = Math.random() * 1.6 - .8; const f = 2200 + Math.random() * 1900, n = 2 + Math.random() * 4 | 0; for (let i = 0; i < n; i++) this.tone(t + i * .13, 'sine', f * (1 + Math.random() * .2), f * (.75 + Math.random() * .6), .09, v, pan); }
+  }
+  // The crashed saucer: a wobbling hum, and a beacon that calls faster the closer you are. Both come from where it lies, and are duller when it is behind you.
+  wreck(life, E, right, on, open, t) {
+    const map = life.w.map, RANGE = 420; if (this.wreckOf !== map) { this.wreckOf = map; const i = (map.marks ?? []).findIndex(q => q[1] === 'saucer'); this.wreckAt = i < 0 ? null : map.places[i]; this.ping = 0; }
+    const at = this.wreckAt, dx = at ? at[1] - E[0] : 0, dz = at ? at[2] - E[2] : 0, d = Math.hypot(dx, dz), k = at && on ? clamp(1 - d / RANGE, 0, 1) ** 1.6 * open : 0; let u = this.ufo; if (!u && !k) return;
+    if (!u) {
+      const c = this.ctx, f = c.createBiquadFilter(), g = c.createGain(), p = c.createStereoPanner(), l = c.createOscillator(); f.type = 'lowpass'; g.gain.value = 0; l.frequency.value = 2.3; l.start();
+      for (const [type, hz, vol, wob] of [['sawtooth', 98, .3, 5], ['sawtooth', 98.9, .3, 5], ['sine', 392, .5, 26]]) { const o = c.createOscillator(), v = c.createGain(), w = c.createGain(); o.type = type; o.frequency.value = hz; v.gain.value = vol; w.gain.value = wob; l.connect(w).connect(o.frequency); o.connect(v).connect(f); o.start(); }
+      f.connect(g).connect(p).connect(this.out); u = this.ufo = { f, g, p };
+    }
+    const set = (q, v) => q.setTargetAtTime(v, t, .06), ahead = (dx * right[2] - dz * right[0]) / Math.max(4, d), pan = clamp((dx * right[0] + dz * right[2]) / Math.max(10, d), -1, 1), cut = lerp(500, 3600, smooth(-.7, .5, ahead));
+    set(u.g.gain, .16 * k); set(u.p.pan, pan); set(u.f.frequency, cut);
+    if (k && t > this.ping) { this.ping = t + lerp(.35, 2.2, clamp(d / RANGE, 0, 1)); this.tone(t, 'triangle', 1250, 620, .16, .05 + .15 * k, pan, { cut, wob: 40, rate: 18 }); }
   }
   event(e, d, pan, open, t) {
     const k = clamp(1.15 - d / 130, 0, 1) ** 2 * open; if (k < .01) return; const { what } = e;

@@ -80,7 +80,7 @@ class Car {
       const cap = Math.min(13, mu * 10.5) * TUNE.brake * (car.brake || 1) * clamp(N / G, 0, 1.2 * W / G);
       brake = input.brake * cap * .8 + (input.hand ? mu * Nr * .8 : 0);
     }
-    const res = (grounded ? drag : 0) + tel.drag * (car.drag ?? 1) * vF * vF;
+    const res = (grounded ? drag : 0) + tel.drag * (car.drag ?? 1) * (this.tow ?? 1) * vF * vF;
     let slow = (brake + res) * dt; slow = Math.min(slow, Math.abs(vF + drive * dt)) / dt * Math.sign(vF || 1);
     const spd = Math.max(3.2, Math.abs(vF)), sg = this.burn ? 1 : clamp(vF / 3.2, -1, 1);        // turned wheels only steer a car that rolls
 

@@ -18,7 +18,7 @@ class Hud {
   panel(x, y, w, h) { this.box(x, y, w, h, 'rgba(14,14,22,.78)'); this.box(x, y, w, 1, '#ffffff44'); this.box(x, y + h - 1, w, 1, '#00000088'); }
 
   makeMap(world) {
-    this.big = world.big ? world : null; if (this.big) return world.atlas(this); const HALF = this.half = world.half, m = this.map = document.createElement('canvas'), S = 256, k = S / (HALF * 2); m.width = m.height = S; const g = m.getContext('2d'), d = g.createImageData(S, S);
+    this.big = world.big ? world : null; if (this.big) return world.atlas(this); const HALF = this.half = world.half, m = this.map = document.createElement('canvas'), S = world.map.paper ?? 256, k = S / (HALF * 2); this.fine = S > 256; m.width = m.height = S; const g = m.getContext('2d'), d = g.createImageData(S, S);
     for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {  // map is drawn with +x to the left, matching the heading
       const wx = HALF - (x + .5) / k, wz = HALF - (y + .5) / k, h = world.terrain(wx, wz), i = (y * S + x) * 4;
       const c = world.map.colour(world, wx, wz, h); d.data.set([...c, 255], i);
@@ -26,21 +26,23 @@ class Hud {
     g.putImageData(d, 0, 0); this.mapK = k;
     for (const r of world.roads) { for (let i = 0; i < r.n; i++) { g.fillStyle = SURF[r.surf[i]].hard ? '#e9e4d4' : r.surf[i] === 'snow' ? '#7f8aa6' : { ice: '#f4fbff', dirt: '#ffd9a8', piste: '#8a5a2c', regolith: '#ffd34d' }[r.surf[i]] ?? '#e0ae6a'; g.fillRect(Math.round((HALF - r.x[i]) * k) - 1, Math.round((HALF - r.z[i]) * k) - 1, 2, 2); } }
   }
-  minimap(x, y, s, car, target) {
+  minimap(x, y, s, car, target, dots = []) {
     if (this.big) return this.big.minimap(this, x, y, s, car, target); const HALF = this.half, g = this.g, k = this.mapK, cx = (HALF - car.x) * k, cy = (HALF - car.z) * k;
     this.box(x - 1, y - 1, s + 2, s + 2, SHADOW); g.save(); g.beginPath(); g.rect(x, y, s, s); g.clip(); g.fillStyle = '#204662'; g.fillRect(x, y, s, s);
     const ox = Math.round(x + s / 2 - cx), oy = Math.round(y + s / 2 - cy); g.drawImage(this.map, ox, oy);
     if (target) { const tx = clamp(ox + (HALF - target.x) * k, x + 2, x + s - 3), ty = clamp(oy + (HALF - target.z) * k, y + 2, y + s - 3); this.box(tx - 2, ty - 2, 5, 5, SHADOW); this.box(tx - 1, ty - 1, 3, 3, ORANGE); }
+    for (const [X, Z, c] of dots) { const px = ox + (HALF - X) * k, py = oy + (HALF - Z) * k; this.box(px - 2, py - 2, 4, 4, SHADOW); this.box(px - 1, py - 1, 2, 2, c); }
     g.translate(x + s / 2, y + s / 2); g.rotate(-car.yaw); g.fillStyle = SHADOW; g.beginPath(); g.moveTo(0, -6); g.lineTo(5, 5); g.lineTo(-5, 5); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(0, -4); g.lineTo(3, 3); g.lineTo(-3, 3); g.fill(); g.restore();
   }
   // The whole island, with stage starts, the current stage's route and checkpoints, and you.
-  fullMap(W, H, world, car, st, blink) {
+  fullMap(W, H, world, car, st, blink, dots = []) {
     if (this.big) return this.big.fullMap(this, W, H, car, st, blink); const HALF = this.half, g = this.g, s = Math.min(W - 16, H - 32), x = Math.round((W - s) / 2), y = 16, k = s / (HALF * 2), at = (r, i) => [x + (HALF - r.x[i]) * k, y + (HALF - r.z[i]) * k];
-    this.box(0, 0, W, H, 'rgba(8,8,14,.82)'); this.box(x - 1, y - 1, s + 2, s + 2, SHADOW); g.drawImage(this.map, x, y, s, s);
+    this.box(0, 0, W, H, 'rgba(8,8,14,.82)'); this.box(x - 1, y - 1, s + 2, s + 2, SHADOW); g.imageSmoothingEnabled = !!this.fine; g.drawImage(this.map, x, y, s, s); g.imageSmoothingEnabled = false; if (this.fine) { for (const r of world.roads) for (let i = 0; i < r.n; i += 4) { const [X, Y] = at(r, i); this.box(X - .5, Y - .5, 1, 1, '#fff3cf'); } if (world.map.credit) this.text(world.map.credit, x + 3, y + s - 10); }
     const live = st && st.phase !== 'done' ? st.s : null;
     if (live) { const r = live.road, end = live.cps[live.cps.length - 1]; for (let i = live.start, n = 0; n < r.n; n++) { const [X, Y] = at(r, i); this.box(X - 1, Y - 1, 2, 2, ORANGE); if (i === end) break; i = r.wrap(i + 1); }
       live.cps.forEach((i, n) => { const [X, Y] = at(r, i), next = n === st.cp; this.box(X - 3, Y - 3, 6, 6, SHADOW); this.box(X - 2, Y - 2, 4, 4, n < st.cp ? '#9fe08a' : next && blink ? '#fff' : '#ffd34d'); }); }
     else world.stages.forEach((q, n) => { const [X, Y] = at(q.road, q.start); this.box(X - 5, Y - 5, 10, 11, SHADOW); this.box(X - 4, Y - 4, 8, 9, ORANGE); this.text(n + 1, X - 2, Y - 3, { c: SHADOW, shadow: false }); });
+    for (const [X, Z, c] of dots) { const px = x + (HALF - X) * k, py = y + (HALF - Z) * k; this.box(px - 3, py - 3, 6, 6, SHADOW); this.box(px - 2, py - 2, 4, 4, c); }
     const cx = clamp(x + (HALF - car.x) * k, x + 3, x + s - 3), cy = clamp(y + (HALF - car.z) * k, y + 3, y + s - 3);
     g.save(); g.translate(cx, cy); g.rotate(-car.yaw); for (const [c, q] of [[SHADOW, 2], [blink ? '#fff' : '#63c7e8', 0]]) { g.fillStyle = c; g.beginPath(); g.moveTo(0, -6 - q); g.lineTo(4 + q, 4 + q); g.lineTo(-4 - q, 4 + q); g.fill(); } g.restore();
     this.text(live ? live.name : world.map.name, W / 2, 5, { a: .5, c: ORANGE }); this.text(W < 300 ? 'TAP TO CLOSE' : `${this.ask('[m]', 8)} CLOSE`, W / 2, H - 11, { a: .5, c: DIM });

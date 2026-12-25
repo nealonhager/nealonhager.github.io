@@ -10,6 +10,7 @@ const SURF = {                                              // hard: tyres squea
   piste:  { mu: .84, drag: .26, squeal: 0, name: 'PISTE', dust: [220, 190, 130] },
   snow:   { mu: .68, drag: .25, squeal: 0, name: 'SNOW', dust: [232, 238, 248] },
   ice:    { mu: .46, drag: .08, squeal: 0, name: 'ICE', dust: [220, 236, 246] },
+  trap:   { mu: .62, drag: 3.4, squeal: 0, name: 'GRAVEL TRAP', dust: [206, 184, 140] },
   grass:  { mu: .72, drag: .9, squeal: 0, name: 'GRASS', dust: [112, 104, 66] },
   sand:   { mu: .6, drag: 1.7, squeal: 0, name: 'SAND', dust: [214, 192, 140] },
   dune:   { mu: .66, drag: 1.1, squeal: 0, name: 'DUNES', dust: [222, 192, 130] },
@@ -48,7 +49,8 @@ class World {
   constructor(map = MAPS[0], lazy) {
     this.map = map; this.half = map.half ?? 1248; this.gn = this.half * 2 / CELL + 1; if (lazy) return; this.gravity = map.gravity ?? 9.81; this.roads = [];
     this.near = new Map();                                  // 8 m cell -> [road, sample, dist2]
-    map.roads.forEach((d, r) => this.addRoad(d, r)); map.prepare?.(this);
+    map.roads.forEach((d, r) => this.addRoad(d, r)); if (this.decks) this.skin = (x, z) => { const q = this.roadAt(x, z, 14), O = q?.road.over; return O && Math.abs(q.i - O.at) <= O.n + 1 ? q.y : this.terrain(x, z); };      // on a bridge the ground is its deck
+    map.prepare?.(this);
     this.buildTerrain();
     this.makeStages();
     this.placeProps();
@@ -72,10 +74,10 @@ class World {
     const blur = w => { const o = y; y = o.map((_, i) => { let s = 0; for (let k = -w; k <= w; k++) s += o[wrap(i + k)]; return s / (2 * w + 1); }); };
     blur(10);
     const g = (this.map.grade ?? .115) * step;                                  // steepest gradient
-    for (let pass = 0; pass < 2; pass++) {
+    const top = this.map.fill && y.map(v => -v), ease = y => { for (let pass = 0; pass < 2; pass++) {
       for (let i = 0; i < n * 2; i++) y[i % n] = Math.min(y[i % n], (i % n === 0 && !def.closed) ? Infinity : y[wrap(i % n - 1)] + g);
       for (let i = n * 2; i-- > 0;) y[i % n] = Math.min(y[i % n], (i % n === n - 1 && !def.closed) ? Infinity : y[wrap(i % n + 1)] + g);
-    }
+    } }; ease(y); if (top) { ease(top); y = y.map((v, i) => (v - top[i]) / 2); }      // fill: raise the hollows as much as the crests are cut, instead of only cutting
     blur(6); blur(4); if (this.map.calm) blur(this.map.calm);
     road.surf = y.map((h, i) => this.map.surf(road, i, h));
     // Crests on straight, loose sections: these are the jumps.
@@ -83,8 +85,8 @@ class World {
     let last = -60;
     for (let i = 30; i < n - 30 && this.map.jumps !== false; i++) {
       if (i - last < 95 || SURF[road.surf[i]].hard || road.surf[i] === 'ice') continue;
-      let k = 0; for (let j = -7; j <= (this.map.id === 'island' ? 14 : 24); j++) k = Math.max(k, Math.abs(road.curv[wrap(i + j)]));
-      if (k > .0075) continue;
+      let k = 0; for (let j = -7; j <= (this.map.run ?? (this.map.id === 'island' ? 14 : 24)); j++) k = Math.max(k, Math.abs(road.curv[wrap(i + j)]));
+      if (k > (this.map.straight ?? .0075)) continue;
       last = i; road.jumps.push(i);
       for (let j = -9; j <= 9; j++) y[wrap(i + j)] += 1.55 * (this.map.hop ?? 1) * Math.exp(-((j * step / 9.5) ** 2));
     }
@@ -99,20 +101,26 @@ class World {
       }
     }
     road.y = y; road.hump = y.map((h, i) => Math.max(1e-4, (2 * h - y[wrap(i - 3)] - y[wrap(i + 3)]) / (9 * step * step)));      // how sharply the road falls away
-    this.roads.push(road);
+    this.roads.push(road); const O = road.over, up = i => O && Math.min(Math.abs(i - O.at), n - Math.abs(i - O.at)) <= O.n;      // the deck of a bridge over the same road has a map of its own, see roadAt
     for (let i = 0; i < n; i++) {
+      const near = up(i) ? this.decks ??= new Map() : this.near, wide = up(i) ? 2 : 6;
       const cx = Math.floor(road.x[i] / 8), cz = Math.floor(road.z[i] / 8);
-      for (let a = -6; a <= 6; a++) for (let b = -6; b <= 6; b++) {
-        const d = ((cx + a + .5) * 8 - road.x[i]) ** 2 + ((cz + b + .5) * 8 - road.z[i]) ** 2, key = (cx + a) * 4096 + cz + b, o = this.near.get(key);
-        if (!o) this.near.set(key, [id, i, d]);
+      for (let a = -wide; a <= wide; a++) for (let b = -wide; b <= wide; b++) {
+        const d = ((cx + a + .5) * 8 - road.x[i]) ** 2 + ((cz + b + .5) * 8 - road.z[i]) ** 2, key = (cx + a) * 4096 + cz + b, o = near.get(key);
+        if (!o) near.set(key, [id, i, d]);
         else if (d < o[2]) { o[0] = id; o[1] = i; o[2] = d; }
       }
     }
     road.notes = this.paceNotes(road);
   }
   // Nearest road: sample index, signed offset (positive = left of the road direction), height.
+  // Where a bridge carries it over itself, this.level (how high you are) decides.
   roadAt(x, z, max = 48) {
-    const c = this.near.get(Math.floor(x / 8) * 4096 + Math.floor(z / 8)); if (!c) return null;
+    if (this.decks && max > 0) { const q = this.roadIn(this.decks, x, z, max); if (q && this.level > q.y - 2.6 && q.dist < q.road.half + 1.5) return q; }
+    return this.roadIn(this.near, x, z, max);
+  }
+  roadIn(near, x, z, max) {
+    const c = near.get(Math.floor(x / 8) * 4096 + Math.floor(z / 8)); if (!c) return null;
     const r = this.roads[c[0]]; let bi = 0, bd = Infinity;
     for (let k = -4; k <= 4; k++) { const i = r.wrap(c[1] + k), d = (r.x[i] - x) ** 2 + (r.z[i] - z) ** 2; if (d < bd) { bd = d; bi = i; } }
     const dx = x - r.x[bi], dz = z - r.z[bi], s = dx * r.tx[bi] + dz * r.tz[bi], off = dx * r.tz[bi] - dz * r.tx[bi];
@@ -167,7 +175,8 @@ class World {
     if (q) {
       const e = Math.abs(q.off) - q.road.half;
       if (e < 1.4 && q.dist < q.road.half + 1.4) h = lerp(h, q.y, 1 - smooth(0, 1.4, e));
-      if (e < .3 && q.dist < q.road.half + .3) return { h, surf: q.surf, road: true };
+      const k = this.map.kerb ?? .3;      // kerbs count as road
+      if (e < k && q.dist < q.road.half + k) return { h, surf: q.surf, road: true };
     }
     return { h, surf: this.natural(x, z, h), road: false };
   }
@@ -178,7 +187,7 @@ class World {
   // ---- stages ----------------------------------------------------------------
   makeStages() {
     const S = (name, road, from, to, blurb) => {
-      const r = this.roads[road], len = r.closed ? ((to - from + r.n) % r.n || r.n) : to - from, k = Math.max(4, Math.round(len * r.step / 260)), cps = [];
+      const r = this.roads[road], len = r.closed ? ((to - from + r.n) % r.n || r.n) : to - from, k = Math.max(4, Math.round(len * r.step / (this.map.gap ?? 260))), cps = [];
       for (let i = 1; i <= k; i++) cps.push(r.wrap(from + Math.round(len * i / k)));
       const m = len * r.step;
       return { name, blurb, road: r, start: from, cps, len: m };
@@ -217,7 +226,7 @@ class World {
       const x = r.x[i] + r.tz[i] * off, z = r.z[i] - r.tx[i] * off; if (!free(x, z, .5)) return;
       this.loose.push({ kind, x, z, y: this.ground(x, z).h, yaw: Math.atan2(r.tx[i], r.tz[i]) + yaw, home: null });
     };
-    for (const r of this.roads) {
+    for (const r of this.map.bare ? [] : this.roads) {      // bare: nothing loose along the roads
       for (const m of r.notes) {
         if (m.jump) { for (const e of [-1, 1]) loose('jump', r, r.wrap(m.a - 14), e * (r.half + 1.5), 0); continue; }
         if (m.grade > 3) continue;
@@ -229,7 +238,7 @@ class World {
     }
     this.stages.forEach((s, k) => {
       const r = s.road, a = s.start, b = s.cps.at(-1);
-      this.gates.push({ road: r, i: a, start: true, k }, { road: r, i: b, start: false, k });
+      this.gates.push({ road: r, i: a, start: true, k }); if (b !== a) this.gates.push({ road: r, i: b, start: false, k });
       if (this.map.fans !== false) for (const i of [a, b]) for (let q = 0; q < 14; q++) {
         const e = q & 1 ? 1 : -1, j = r.wrap(i + Math.round((R() - .5) * 9)), off = e * (r.half + 2.6 + R() * 3.5), x = r.x[j] + r.tz[j] * off, z = r.z[j] - r.tx[j] * off;
         if (free(x, z, 2) && clearHouse(x, z, 1) && clear(x, z, .5)) this.fans.push({ x, z, y: this.terrain(x, z), t: R(), k: R() * 3 | 0 });
@@ -237,7 +246,7 @@ class World {
     });
     // Rocks can also be driven over, by something with the wheels for it: their height, and which solid belongs to them.
     this.bumps = new Map(); for (const o of this.rocks) { const i = Math.floor(o.x / 16), j = Math.floor(o.z / 16), k = i * 4096 + j, top = o.s * .8, s = this.solid.get(k)?.find(q => q.kind === 'rock' && q.x === o.x && q.z === o.z); if (s) s.bump = top; (this.bumps.get(k) ?? this.bumps.set(k, []).get(k)).push({ x: o.x, z: o.z, y: o.y, r: o.s, top }); }
-    for (const g of this.gates) for (const e of [-1, 1]) { const r = g.road; solid(r.x[g.i] + r.tz[g.i] * e * (r.half + 1), r.z[g.i] - r.tx[g.i] * e * (r.half + 1), .3, 'post'); }
+    for (const g of this.gates) for (const e of [-1, 1]) { const r = g.road; const o = e * (r.half + (this.map.gateOut ?? 1)); solid(r.x[g.i] + r.tz[g.i] * o, r.z[g.i] - r.tx[g.i] * o, .3, 'post'); }
     this.map.late?.(this, kit);
     for (const o of this.loose) o.home = { x: o.x, y: o.y, z: o.z, yaw: o.yaw };
   }

@@ -1,7 +1,7 @@
 // The landmarks and other one-off things in the worlds. Same rules as ITEMS in js/scenery.js: x across, y up from the foot, z along the yaw.
 {
 const WOOD = [126, 94, 64], DARK = [58, 50, 46], STEEL = [150, 156, 162];
-const fanAt = (k, x, y, z, i) => k.quad([x - .75, y + 1.75, z], [x + .75, y + 1.75, z], [x + .75, y, z], [x - .75, y, z], T.fan0 + i % 3);
+const fanAt = (k, x, y, z, i) => fanQuad(k.m, k.p([x - .75, y + 1.75, z]), k.p([x + .75, y + 1.75, z]), k.p([x + .75, y, z]), k.p([x - .75, y, z]), i * 41 + x * 7 + z * 3);      // they jump, see js/grandstand.js
 const legs = (k, w, d, y0, y1, w1, d1, t, c, l) => { for (const [a, b] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) k.bar([a * w, y0, b * d], [a * w1, y1, b * d1], t, c, l); };
 const lattice = (k, w, y0, y1, w1, n, t, c) => { legs(k, w, w, y0, y1, w1, w1, t, c); for (let i = 0; i < n; i++) { const f = i / n, g = (i + 1) / n, a = lerp(w, w1, f), b = lerp(w, w1, g), y = lerp(y0, y1, f), Y = lerp(y0, y1, g); for (const e of [1, -1]) { k.bar([-a, y, a * e], [b, Y, b * e], t * .5, c); k.bar([a * e, y, a], [b * e, Y, -b], t * .5, c); } } };
 const ring = (k, n, f, t, c, l) => { for (let i = 0; i < n; i++) k.bar(f(i * 6.2832 / n), f((i + 1) * 6.2832 / n), t, c, l); };

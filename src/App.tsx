@@ -90,7 +90,7 @@ export function App() {
                                 <a href="/loose-gravel/">Loose Gravel</a>
                             </div>
                             <div className="role-detail">
-                                Low-res open-world rally game · Ten worlds, including all of Bend, Oregon · Best with a keyboard or controller
+                                Low-res open-world rally game · Sixteen worlds, including all of Bend, Oregon · Best with a keyboard or controller
                             </div>
                         </div>
                     </div>

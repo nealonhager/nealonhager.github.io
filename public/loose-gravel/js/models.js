@@ -28,11 +28,12 @@ function buildChunk(w, ci, cj) {
   const road0 = m.n; if (w.paintRoads) w.paintRoads(m, ci, cj); else for (const r of w.roads) for (let i = 0; i < (r.closed ? r.n : r.n - 1); i++) {
     if (!inside({ x: r.x[i], z: r.z[i] })) continue;
     const j = r.wrap(i + 1), layer = T[map.roadLook?.[r.surf[i]] ?? (r.surf[i] === 'snow' ? 'snowroad' : r.surf[i])], lift = .03 - r.id * .02, W = r.half;
-    const at = (q, off, dy) => [r.x[q] + r.tz[q] * off, r.y[q] + lift + dy, r.z[q] - r.tx[q] * off], n = .42 + .68 * SUN[1], g = [n * 255, n * 255, n * 255], v0 = (i % 2) * .5, v1 = v0 + .5;
+    const at = (q, off, dy) => [r.x[q] + r.tz[q] * off, r.y[q] + lift + dy, r.z[q] - r.tx[q] * off], n = .42 + .68 * SUN[1], g = (map.roadTint?.[r.surf[i]] ?? [1, 1, 1]).map(v => v * n * 255), v0 = (i % 2) * .5, v1 = v0 + .5;
     m.quad(at(j, W, 0), at(j, 0, .05), at(i, 0, .05), at(i, W, 0), layer, g, [0, v1, .5, v1, .5, v0, 0, v0]);
     m.quad(at(j, 0, .05), at(j, -W, 0), at(i, -W, 0), at(i, 0, .05), layer, g, [.5, v1, 1, v1, 1, v0, .5, v0]);
     const sl = map.shoulder ? T[map.shoulder] : r.surf[i] === 'snow' ? T.snow : map.id === 'tokyo' ? T.pave : T.gravel, d = r.surf[i] === 'snow' ? 235 : 165;
-    for (const e of [1, -1]) m.quad(at(j, W * e, 0), at(j, (W + 1.5) * e, -.5), at(i, (W + 1.5) * e, -.5), at(i, W * e, 0), sl, [d, d, d], [.1, v1, .3, v1, .3, v0, .1, v0]);
+    if (map.kerb) { const k = r.kerb[i], c = k ? [n * 255, n * 255, n * 255] : [n * 150, n * 150, n * 158]; for (const e of [1, -1]) m.quad(at(j, W * e, 0), at(j, (W + map.kerb) * e, k ? .04 : -.06), at(i, (W + map.kerb) * e, k ? .04 : -.06), at(i, W * e, 0), k ? T.curb : T.concrete, c, [0, 1, 1, 1, 1, 0, 0, 0]); }
+    else for (const e of [1, -1]) m.quad(at(j, W * e, 0), at(j, (W + 1.5) * e, -.5), at(i, (W + 1.5) * e, -.5), at(i, W * e, 0), sl, [d, d, d], [.1, v1, .3, v1, .3, v0, .1, v0]);
   }
   m.skin = [road0, m.n];
   for (const t of own.trees) if (inside(t)) {
@@ -52,10 +53,10 @@ function buildChunk(w, ci, cj) {
     for (const e of [-1, 1]) { m.tri(q(-W, y, D * e), q(W, y, D * e), q(0, r, D * e), barn ? T.barn : T.white, s(.8), [0, .5, 1, .5, .5, 0]); m.quad(q(0, r + .1, -D - .5), q(0, r + .1, D + .5), q((W + .6) * e, y - .25, D + .5), q((W + .6) * e, y - .25, -D - .5), T.roof, e > 0 ? [250, 250, 250] : [190, 190, 200], [0, 0, 3, 0, 3, 1.5, 0, 1.5]); }
     if (!barn) m.box(-W * .5, y, -D * .4, -W * .5 + .8, r + .7, -D * .4 + .8, T.rock, [230, 170, 150], M);
   }
-  if (!w.life) for (const f of w.fans) if (inside(f)) { const a = f.t * 6.28, c = Math.cos(a) * .8, s = Math.sin(a) * .8, H = 1.75; m.quad([f.x - c, f.y + H, f.z - s], [f.x + c, f.y + H, f.z + s], [f.x + c, f.y, f.z + s], [f.x - c, f.y, f.z - s], T.fan0 + f.k); }
+  if (!w.life) for (const f of w.fans) if (inside(f)) { const a = f.t * 6.28, c = Math.cos(a) * .8, s = Math.sin(a) * .8, H = 1.75; fanQuad(m, [f.x - c, f.y + H, f.z - s], [f.x + c, f.y + H, f.z + s], [f.x + c, f.y, f.z + s], [f.x - c, f.y, f.z - s], f.t * 7919); }
   for (const g of w.gates) {
     const r = g.road, i = g.i; if (!inside({ x: r.x[i], z: r.z[i] })) continue;
-    const M = Mat.trs(r.x[i], r.y[i], r.z[i], Math.atan2(r.tx[i], r.tz[i])), W = r.half + 1, q = (a, b, c) => xform(M, [a, b, c]), l = g.start ? T.start : T.finish;
+    const M = Mat.trs(r.x[i], r.y[i], r.z[i], Math.atan2(r.tx[i], r.tz[i])), W = r.half + (map.gateOut ?? 1), q = (a, b, c) => xform(M, [a, b, c]), l = g.start ? T.start : T.finish;
     for (const e of [-1, 1]) m.box(e * W - .2, -1, -.2, e * W + .2, 5.4, .2, T.stripes, [255, 255, 255], M);
     m.quad(q(W, 5.6, -.16), q(-W, 5.6, -.16), q(-W, 4.0, -.16), q(W, 4.0, -.16), l); m.quad(q(-W, 5.6, .16), q(W, 5.6, .16), q(W, 4.0, .16), q(-W, 4.0, .16), l);
   }

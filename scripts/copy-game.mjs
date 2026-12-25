@@ -16,11 +16,11 @@ if (!scripts.includes("js/game.js")) {
 const licence = (file) => readFile(path.join(source, file), "utf8");
 const credits = `LOOSE GRAVEL: CREDITS
 
-Bend map data (c) OpenStreetMap contributors, https://www.openstreetmap.org/copyright
+Bend, Pikes Peak and 2026 circuit map data (c) OpenStreetMap contributors, https://www.openstreetmap.org/copyright
 Available under the Open Database License, https://opendatacommons.org/licenses/odbl/1-0/
-js/bend-data.js is a derived database under the same licence.
+js/bend-data.js, js/pikes-data.js and js/gp-data.js are derived databases under the same licence.
 
-Elevation: Terrain Tiles, https://registry.opendata.aws/terrain-tiles/ (USGS 3DEP and others)
+Elevation: Terrain Tiles, https://registry.opendata.aws/terrain-tiles/ (USGS 3DEP, SRTM, GSI and others)
 
 The co-driver and driver voices are AI-generated.
 
@@ -28,6 +28,10 @@ The co-driver and driver voices are AI-generated.
 Engine sound: firing-order, https://github.com/Meenic/firing-order
 
 ${await licence("sound/LICENSE-firing-order.txt")}
+----------------------------------------------------------------------
+Circuit lines: f1-circuits, https://github.com/bacinger/f1-circuits
+
+${await licence("map-data/LICENSE-f1-circuits.txt")}
 ----------------------------------------------------------------------
 Stars and constellation figures: d3-celestial, https://github.com/ofrohn/d3-celestial
 Star positions: ESA Hipparcos catalogue

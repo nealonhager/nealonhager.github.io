@@ -79,6 +79,10 @@ function makeTextures() {
 // Textures are drawn at 64 px and stored at 128, so liveries and dashboards can have the finer grid.
 function double(a) { const n = LAYERS.length, i = new Uint32Array(a.buffer), o = new Uint32Array(128 * 128 * n); for (let l = 0; l < n; l++) for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++) o[(l * 128 + y) * 128 + x] = i[(l * 64 + (y >> 1)) * 64 + (x >> 1)]; return new Uint8Array(o.buffer); }
 
+// What a kind of ground looks like from so far away that its texture blurs into one colour. The simple land beyond the whole land is painted with it, so that the two match.
+let LAYER_MEAN = null;
+const averages = px => { const n = px.length / LAYERS.length; LAYER_MEAN = LAYERS.map((_, l) => { const s = [0, 0, 0]; let k = 0; for (let i = l * n; i < (l + 1) * n; i += 4) if (px[i + 3] > 120) { s[0] += px[i]; s[1] += px[i + 1]; s[2] += px[i + 2]; k++; } return s.map(v => v / (k || 1)); }); return px; };
+const farGround = (map, kind) => { const c = LAYER_MEAN?.[T[map.ground?.[kind] ?? kind] ?? T.grass], t = map.tint?.[kind] ?? [1, 1, 1], g = kind === 'grass' ? [1.05, 1.03, .85] : [1, 1, 1]; return c ? c.map((v, i) => v * t[i] * g[i]) : [128, 128, 92]; };
 class Mesh {                                                // triangle soup: position, uv, colour + texture layer
   constructor(cap = 600) { this.n = 0; this.grow(cap); }
   grow(cap) { const o = this.u; this.buf = new ArrayBuffer(cap * 24); this.f = new Float32Array(this.buf); this.u = new Uint8Array(this.buf); if (o) this.u.set(o); this.cap = cap; }
@@ -127,19 +131,23 @@ class Gfx {
     if (!gl) throw Error('WebGL2 is not available in this browser.');
     this.canvas = canvas; this.wobble = true;      // PlayStation wobble: corners jump to whole pixels and textures bend
     this.main = this.program(`#version 300 es
-      in vec3 aPos;in vec2 aUV;in vec4 aCol;in vec3 aFace;uniform mat4 uVP,uM;uniform vec2 uRes,uScroll;uniform vec3 uCam,uSide,uTop;uniform float uWarp,uDeep,uSnap;
+      in vec3 aPos;in vec2 aUV;in vec4 aCol;in vec3 aFace;uniform mat4 uVP,uM;uniform vec2 uRes,uScroll;uniform vec3 uCam,uSide,uTop;uniform float uWarp,uDeep,uSnap,uBeat,uJoy;uniform vec4 uHot[4];
       out vec3 vT;out vec3 vC;out vec3 vP;flat out float vL;
-      void main(){vec4 w=uM*vec4(aPos,1.);vP=w.xyz-uCam;vec4 p=uVP*vec4(vP,1.);          // from the camera, not from the middle of the map: kilometres out, that rounds to more than the gap between two streets
+      void main(){vec4 w=uM*vec4(aPos,1.);vP=w.xyz-uCam;vL=floor(aCol.a*255.+.5);vC=aCol.rgb;
+        if(vL>${T.crowd0 - .5}&&vL<${T.cheer0 + SHIRTS.length - .5}){                      // somebody in the crowd: the more there is to see, the more of them jump. Red is who they are
+          float e=uJoy,r=aCol.r,s=fract(r*7.31);for(int i=0;i<4;i++)e+=uHot[i].w*smoothstep(95.,18.,distance(vP,uHot[i].xyz));
+          float h=max(0.,sin(uBeat*(6.4+2.2*s)+r*44.))*smoothstep(s*.95,s*.95+.22,e);vP.y+=h*.55;if(h>.12&&vL<${T.cheer0 - .5})vL+=${SHIRTS.length}.;vC=vec3(aCol.g);}
+        vec4 p=uVP*vec4(vP,1.);          // from the camera, not from the middle of the map: kilometres out, that rounds to more than the gap between two streets
         vec2 g=uRes*.5;if(uSnap>.5&&p.w>.1){vec2 a=p.xy/p.w,b=floor(a*g+.5)/g;p.xy=b*p.w;          // whole-pixel vertices
           // Moving a corner sideways tilts its triangle, so windows would sink into walls and roads into each other. Slide the depth along the triangle's own plane to match.
           vec3 n=mat3(uM)*aFace;float c=dot(n,vP),k=dot(n,uSide*(b.x-a.x)+uTop*(b.y-a.y));
           if(k!=0.){k=abs(c)*2.>abs(k)*p.w?k/c:.5*sign(k)*(c<0.?-1.:1.)/p.w;p.z=min(p.z+uDeep*k*p.w,max(p.z,p.w*.99999));}
           if(dot(aFace,aFace)>2.&&c>0.)p.z=p.w*2.;}                              // road surfaces are never seen from below: the far shoulder must not peek out past the edge
-        vL=floor(aCol.a*255.+.5);float k=vL>${T.pine - .5}&&vL<${T.bark + .5}?1.:max(p.w,0.)+uWarp;vT=vec3((aUV+uScroll)*k,k);                // partly affine texture mapping: the smaller uWarp, the more it bends (and it shears badly up close). Trees not at all
-        vC=aCol.rgb;gl_Position=p;}`,
+        float k=vL>${T.pine - .5}&&vL<${T.bark + .5}?1.:max(p.w,0.)+uWarp;vT=vec3((aUV+uScroll)*k,k);                // partly affine texture mapping: the smaller uWarp, the more it bends (and it shears badly up close). Trees not at all
+        gl_Position=p;}`,
       `#version 300 es
       precision highp float;precision highp sampler2DArray;in vec3 vT;in vec3 vC;in vec3 vP;flat in float vL;
-      uniform sampler2DArray uTex;uniform vec3 uTint,uFog,uHead[2],uAim[2],uTail,uTailAim,uAim2[4],uBack[4];uniform vec4 uLamp[4];uniform float uRear[4];uniform int uLamps;uniform vec2 uRange;uniform float uNight,uRed,uLit,uClear,uWet,uWhite;uniform vec2 uRes;uniform vec4 uFire;out vec4 o;${DITHER}
+      uniform sampler2DArray uTex;uniform vec3 uTint,uFog,uHead[2],uAim[2],uTail,uTailAim,uAim2[4],uBack[4];uniform vec4 uLamp[4];uniform float uRear[4];uniform int uLamps;uniform vec2 uRange;uniform float uCap,uNight,uRed,uLit,uClear,uWet,uWhite;uniform vec2 uRes;uniform vec4 uFire;out vec4 o;${DITHER}
       void main(){vec2 q0=vT.xy/vT.z,qx=dFdx(q0)*.25,qy=dFdy(q0)*.25;vec4 t=texture(uTex,vec3(q0,vL));
         if((abs(vL-${T.dash}.)<.5||abs(vL-${T.ipad}.)<.5)&&length(qx)*512.>1.15)t=(texture(uTex,vec3(q0+qx+qy,vL))+texture(uTex,vec3(q0+qx-qy,vL))+texture(uTex,vec3(q0-qx+qy,vL))+texture(uTex,vec3(q0-qx-qy,vL)))*.25;   // instruments stay readable when they are drawn small
         if(t.a<bayer(gl_FragCoord.xy))discard;
@@ -157,8 +165,10 @@ class Gfx {
             h=vP-uLamp[i].xyz;q=length(h);if(q<65.){float c=dot(h/q,uAim2[i]);e+=vec3(1.25,1.12,.82)*uLamp[i].w*(.26*smoothstep(.78,.97,c)+.42*smoothstep(.962,.992,c))*smoothstep(65.,4.,q);}
             h=vP-uBack[i];q=length(h);if(q<13.)e+=vec3(1.,.07,.03)*uRear[i]*smoothstep(-.1,.7,dot(h/q,-uAim2[i]))*smoothstep(13.,.5,q);}
           l+=e/(1.+max(e.r,e.g)*1.1);}                                    // a whole queue of them does not burn the picture out
-        if(t.a>.965&&t.a<.995)l=mix(vec3(1.),l,.25)*(1.+uNight*.3)*uLit;
-        vec3 c=b*l;c=mix(c,uFog,clamp((d-uRange.x)/(uRange.y-uRange.x),0.,1.));o=vec4(psx(c,gl_FragCoord.xy),1.);}`);
+        bool shines=t.a>.965&&t.a<.995;if(shines)l=mix(vec3(1.),l,.25)*(1.+uNight*.3)*uLit;
+        vec3 c=b*l;
+        if(uNight>0.&&!shines){float x=max(c.r,max(c.g,c.b));if(x>.75)c*=mix(1.,(.75+.25*(1.-exp((.75-x)*2.)))/x,min(1.,uNight*4.));}      // headlights on snow stay short of plain white
+        c=mix(c,uFog,clamp((d-uRange.x)/(uRange.y-uRange.x),0.,uCap));o=vec4(psx(c,gl_FragCoord.xy),1.);}`);
     this.skyP = this.program(`#version 300 es
       void main(){vec2 p=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);gl_Position=vec4(p,.99999,1.);}`,
       `#version 300 es
@@ -185,7 +195,7 @@ class Gfx {
         if(vC.a>2.5){vec2 q=abs(gl_PointCoord-.5);if(min(q.x,q.y)>.17)discard;if(max(q.x,q.y)>.17)c*=.5;}      // the brightest are little crosses
         o=vec4(floor(c*31.+.5)/31.,1.);}`);
     const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex);
-    gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.RGBA8, 128, 128, LAYERS.length, 0, gl.RGBA, gl.UNSIGNED_BYTE, double(makeTextures()));
+    gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.RGBA8, 128, 128, LAYERS.length, 0, gl.RGBA, gl.UNSIGNED_BYTE, double(averages(makeTextures())));
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
     this.emptyVao = gl.createVertexArray(); this.I = Mat.trs(0, 0, 0); this.dyn = this.upload(new Mesh(6), gl.DYNAMIC_DRAW);
@@ -218,7 +228,7 @@ class Gfx {
     p = this.main; gl.useProgram(p.p);
     this.lens(cam.fov, .25, 700, cam.pos, cam.at, cam.up);
     gl.uniform2f(p.u.uRes, W, H); gl.uniform2f(p.u.uScroll, 0, 0); gl.uniform3fv(p.u.uCam, cam.pos); gl.uniform3fv(p.u.uTint, sky.tint); gl.uniform3fv(p.u.uFog, sky.fog); gl.uniform2f(p.u.uRange, sky.near, sky.far);
-    gl.uniform1f(p.u.uNight, sky.lights); gl.uniform1f(p.u.uLit, 1); gl.uniform1f(p.u.uWarp, this.wobble ? 60 : 1e6); gl.uniform1f(p.u.uSnap, this.wobble ? 1 : 0); gl.uniform1f(p.u.uWet, sky.wet || 0); gl.uniform1f(p.u.uWhite, sky.white || 0); gl.uniform1f(p.u.uClear, cam.clear || 0); gl.uniform4f(p.u.uFire, 0, 0, 0, 0);
+    gl.uniform1f(p.u.uCap, 1); gl.uniform1f(p.u.uNight, sky.lights); gl.uniform1f(p.u.uLit, 1); gl.uniform1f(p.u.uWarp, this.wobble ? 60 : 1e6); gl.uniform1f(p.u.uSnap, this.wobble ? 1 : 0); gl.uniform1f(p.u.uWet, sky.wet || 0); gl.uniform1f(p.u.uWhite, sky.white || 0); gl.uniform1f(p.u.uClear, cam.clear || 0); gl.uniform4f(p.u.uFire, 0, 0, 0, 0);
   }
   // sky.stars: { sky: a skyMatrix, show: which parts of starChart.mesh() }
   starfield(sky, time, fov) {
@@ -254,12 +264,16 @@ class Gfx {
   }
   // The far horizon: behind everything, k of the way into the fog.
   horizon(m, pos, sky, k) { const gl = this.gl, u = this.main.u; gl.depthMask(false); gl.uniform2f(u.uRange, -k * 1e6, (1 - k) * 1e6); gl.uniform1f(u.uNight, 0); this.draw(m, Mat.trs(...pos)); gl.uniform1f(u.uNight, sky.lights); gl.uniform2f(u.uRange, sky.near, sky.far); gl.depthMask(true); }
+  // A coarse mesh of everything out to the horizon. Shrunk towards the eye it looks exactly the same but fits in front of the far plane; the real land is then drawn over it. cap: how far into the haze the farthest land goes. With a skyline behind it that has to be as far as the skyline, or the mountains float.
+  vista(m, sky, cap = 1, k = 1 / 30) { const gl = this.gl, u = this.main.u, E = this.cam.pos; gl.uniform2f(u.uRange, sky.near * k, sky.far * k); gl.uniform1f(u.uCap, cap); gl.uniform1f(u.uNight, 0); this.draw(m, Mat.trs(...E.map(v => v * (1 - k)), 0, 0, 0, k)); gl.clear(gl.DEPTH_BUFFER_BIT); gl.uniform1f(u.uCap, 1); gl.uniform1f(u.uNight, sky.lights); gl.uniform2f(u.uRange, sky.near, sky.far); }
   haze(near, far) { this.gl.uniform2f(this.main.u.uRange, near, far); }
   free(m) { this.gl.deleteVertexArray(m.vao); this.gl.deleteBuffer(m.vbo); this.gl.deleteBuffer(m.fbo); }
   headlights(lamps, aims) { const u = this.main.u; this.gl.uniform3fv(u.uHead, lamps.flatMap(p => p.map((v, i) => v - this.cam.pos[i]))); this.gl.uniform3fv(u.uAim, aims.flatMap(norm3)); }   // two of each, left and right
   taillights(pos, aim, power) { const u = this.main.u; this.gl.uniform3fv(u.uTail, pos.map((v, i) => v - this.cam.pos[i])); this.gl.uniform3fv(u.uTailAim, norm3(aim)); this.gl.uniform1f(u.uRed, power); }
   // Lights of other cars, four at most: { at, aim, power, back, red }.
   traffic(l) { const u = this.main.u, gl = this.gl, E = this.cam.pos, n = Math.min(4, l.length); gl.uniform1i(u.uLamps, n); if (!n) return; l = l.slice(0, 4); gl.uniform4fv(u.uLamp, l.flatMap(o => [...o.at.map((v, i) => v - E[i]), o.power])); gl.uniform3fv(u.uAim2, l.flatMap(o => norm3(o.aim))); gl.uniform3fv(u.uBack, l.flatMap(o => o.back.map((v, i) => v - E[i]))); gl.uniform1fv(u.uRear, l.map(o => o.red)); }
+  // The crowd: how excited everybody is, and up to four places where it is worse, [x, y, z, strength].
+  crowd(time, joy, hot = []) { const u = this.main.u, E = this.cam.pos, l = []; for (let i = 0; i < 4; i++) { const h = hot[i]; l.push(...(h ? [h[0] - E[0], h[1] - E[1], h[2] - E[2], h[3]] : [0, 0, 0, 0])); } this.gl.uniform1f(u.uBeat, time % 3600); this.gl.uniform1f(u.uJoy, joy); this.gl.uniform4fv(u.uHot, l); }
   firelight(pos, power) { this.gl.uniform4f(this.main.u.uFire, ...pos.map((v, i) => v - this.cam.pos[i]), power); }
   tint(c) { this.gl.uniform3fv(this.main.u.uTint, c); }
   lit(k) { this.gl.uniform1f(this.main.u.uLit, k); }          // brightness of glowing textures
