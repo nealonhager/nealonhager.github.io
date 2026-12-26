@@ -26,13 +26,20 @@ class Hud {
     g.putImageData(d, 0, 0); this.mapK = k;
     for (const r of world.roads) { for (let i = 0; i < r.n; i++) { g.fillStyle = SURF[r.surf[i]].hard ? '#e9e4d4' : r.surf[i] === 'snow' ? '#7f8aa6' : { ice: '#f4fbff', dirt: '#ffd9a8', piste: '#8a5a2c', regolith: '#ffd34d' }[r.surf[i]] ?? '#e0ae6a'; g.fillRect(Math.round((HALF - r.x[i]) * k) - 1, Math.round((HALF - r.z[i]) * k) - 1, 2, 2); } }
   }
+  // The small map has north at the top, or with this.turn the way the car faces. at(dx, dz): metres from the car to a place on the screen.
+  mapView(x, y, s, car, k) {
+    const a = this.turn ? car.yaw : 0, S = Math.sin(a), C = Math.cos(a), X = x + s / 2, Y = y + s / 2, g = this.g;
+    return { at: (dx, dz) => [X - (dx * C - dz * S) * k, Y - (dx * S + dz * C) * k],
+      paper: (c, px, py) => { if (!a) return g.drawImage(c, Math.round(X - px), Math.round(Y - py)); g.save(); g.translate(X, Y); g.rotate(a); g.imageSmoothingEnabled = true; g.drawImage(c, -px, -py); g.restore(); },      // px, py: where the car is on it
+      north: () => { if (this.turn) this.text('N', X + S * (s / 2 - 5) - 2, Y - C * (s / 2 - 5) - 3, { c: ORANGE }); }, arrow: a - car.yaw };
+  }
   minimap(x, y, s, car, target, dots = []) {
-    if (this.big) return this.big.minimap(this, x, y, s, car, target); const HALF = this.half, g = this.g, k = this.mapK, cx = (HALF - car.x) * k, cy = (HALF - car.z) * k;
+    if (this.big) return this.big.minimap(this, x, y, s, car, target); const HALF = this.half, g = this.g, k = this.mapK, cx = (HALF - car.x) * k, cy = (HALF - car.z) * k, v = this.mapView(x, y, s, car, k);
     this.box(x - 1, y - 1, s + 2, s + 2, SHADOW); g.save(); g.beginPath(); g.rect(x, y, s, s); g.clip(); g.fillStyle = '#204662'; g.fillRect(x, y, s, s);
-    const ox = Math.round(x + s / 2 - cx), oy = Math.round(y + s / 2 - cy); g.drawImage(this.map, ox, oy);
-    if (target) { const tx = clamp(ox + (HALF - target.x) * k, x + 2, x + s - 3), ty = clamp(oy + (HALF - target.z) * k, y + 2, y + s - 3); this.box(tx - 2, ty - 2, 5, 5, SHADOW); this.box(tx - 1, ty - 1, 3, 3, ORANGE); }
-    for (const [X, Z, c] of dots) { const px = ox + (HALF - X) * k, py = oy + (HALF - Z) * k; this.box(px - 2, py - 2, 4, 4, SHADOW); this.box(px - 1, py - 1, 2, 2, c); }
-    g.translate(x + s / 2, y + s / 2); g.rotate(-car.yaw); g.fillStyle = SHADOW; g.beginPath(); g.moveTo(0, -6); g.lineTo(5, 5); g.lineTo(-5, 5); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(0, -4); g.lineTo(3, 3); g.lineTo(-3, 3); g.fill(); g.restore();
+    v.paper(this.map, cx, cy); v.north();
+    if (target) { const [X, Y] = v.at(target.x - car.x, target.z - car.z), tx = clamp(X, x + 2, x + s - 3), ty = clamp(Y, y + 2, y + s - 3); this.box(tx - 2, ty - 2, 5, 5, SHADOW); this.box(tx - 1, ty - 1, 3, 3, ORANGE); }
+    for (const [X, Z, c] of dots) { const [px, py] = v.at(X - car.x, Z - car.z); this.box(px - 2, py - 2, 4, 4, SHADOW); this.box(px - 1, py - 1, 2, 2, c); }
+    g.translate(x + s / 2, y + s / 2); g.rotate(v.arrow); g.fillStyle = SHADOW; g.beginPath(); g.moveTo(0, -6); g.lineTo(5, 5); g.lineTo(-5, 5); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(0, -4); g.lineTo(3, 3); g.lineTo(-3, 3); g.fill(); g.restore();
   }
   // The whole island, with stage starts, the current stage's route and checkpoints, and you.
   fullMap(W, H, world, car, st, blink, dots = []) {

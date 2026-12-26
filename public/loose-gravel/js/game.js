@@ -43,19 +43,19 @@ function boot() {
       engineBus = ctx.createGain(); fx.glass = ctx.createBiquadFilter(); fx.glass.type = 'lowpass'; fx.glass.Q.value = .5; fx.glass.frequency.value = 22000; engineBus.connect(fx.glass).connect(master);
       radio = ctx.createGain(); radio.connect(master); mouth = ctx.createGain(); mouth.connect(master);                                // the co-driver, clean: no filter, no distortion
       for (const [k, v] of Object.entries(typeof DRIVER === 'object' ? DRIVER : {})) ctx.decodeAudioData(Uint8Array.from(atob(v), c => c.charCodeAt(0)).buffer).then(b => { gasps[k] = tidy(b); }, e => console.warn('driver clip', k, e));
+      for (const [k, v] of Object.entries(typeof SHOUTS === 'object' ? SHOUTS : {})) ctx.decodeAudioData(Uint8Array.from(atob(v), c => c.charCodeAt(0)).buffer).then(b => { murmur.shouts[k] = tidy(b); }, e => console.warn('spectator clip', k, e));
       for (const [k, v] of Object.entries(typeof CODRIVER === 'object' ? CODRIVER : {})) ctx.decodeAudioData(Uint8Array.from(atob(v), c => c.charCodeAt(0)).buffer).then(b => { clips[k] = tidy(b); }, e => console.warn('co-driver clip', k, e));
     }
     await sound.start(ctx, engineBus);
     sound.send({ volume: .85 }); sound.load(ENGINE_OF[S.vehicle], false, veh().c.box); sound.send({ auto: S.auto, tc: S.tc }); S.mic = -1; setVolume();
   }
   // ---- the driver's own noises, js/nerves.js. Clearest in the cabin, faint from the chase camera.
-  const gasps = {}, DRIVERS = ['Off', 'On', 'No swearing']; let mouth = null, breath = null;
-  const nerves = new Nerves((key, gain, rate, breathing) => {
-    const b = gasps[key]; if (!b || !ctx || !S.driver) return 0; hush(); const n = ctx.createBufferSource(), g = ctx.createGain(), t = ctx.currentTime; n.buffer = b; n.playbackRate.value = rate; g.gain.value = gain; n.connect(g).connect(mouth); n.start();
-    if (breathing) breath = { n, g }; else if (S.cam === 3) { const e = engineBus.gain; if (!(talking?.until > t)) { e.cancelScheduledValues(t); e.setTargetAtTime(.72, t, .05); e.setTargetAtTime(1, t + b.duration / rate, .2); } } return b.duration / rate;
+  const gasps = {}, DRIVERS = ['Off', 'On', 'No swearing']; let mouth = null; const gearbox = new Gearbox();
+  const nerves = new Nerves((key, gain, rate) => {
+    const b = gasps[key]; if (!b || !ctx || !S.driver) return 0; const n = ctx.createBufferSource(), g = ctx.createGain(), t = ctx.currentTime; n.buffer = b; n.playbackRate.value = rate; g.gain.value = gain; n.connect(g).connect(mouth); n.start();
+    { const e = engineBus.gain; if (!(talking?.until > t)) { e.cancelScheduledValues(t); e.setTargetAtTime(gain > 1.5 ? .5 : .72, t, .05); e.setTargetAtTime(1, t + b.duration / rate, .2); } } return b.duration / rate;
   }, () => talking?.until > ctx?.currentTime);
-  const hush = () => { if (!breath) return; const t = ctx.currentTime; breath.g.gain.setTargetAtTime(0, t, .04); try { breath.n.stop(t + .25); } catch { } breath = null; };
-  const setDriver = d => { S.driver = (S.driver + d + 3) % 3; store.set('driver', S.driver); nerves.clean = S.driver === 2; if (!S.driver) hush(); }; nerves.clean = S.driver === 2;
+  const setDriver = d => { S.driver = (S.driver + d + 3) % 3; store.set('driver', S.driver); nerves.clean = S.driver === 2; }; nerves.clean = S.driver === 2;
   // How close the bodywork is to the nearest tree, wall or rock.
   function clearance() { let m = 9; if (car.speed > 19 && !car.air) for (const o of world.solidsNear(car.x, car.z)) { if (o.bump <= car.c.climb || car.y - world.terrain(o.x, o.z) > (o.h ?? 5)) continue; if (o.pole?.gone) continue; const dx = car.x - o.x, dz = car.z - o.z; m = Math.min(m, (o.hw ? Math.hypot(Math.max(0, Math.abs(dx * o.c - dz * o.s) - o.hw), Math.max(0, Math.abs(dx * o.s + dz * o.c) - o.hd)) : Math.hypot(dx, dz) - o.r) - car.c.w); } return m; }
   // ---- weather, js/weather.js: it decides, the game makes the noise.
@@ -65,7 +65,7 @@ function boot() {
     thunder: (delay, loud, near) => later(delay, t => { const k = lerp(.6, 1, openness()); if (loud > .6) rumble(t, 5200, 300, .5, loud * .5 * k); rumble(t + .02, near ? 900 : 260, 45, 2.4 + (1 - loud) * 2.2, loud * .95 * k); }),
     thump: loud => later(0, t => { rumble(t, 700, 50, 1.1, loud * .8); }),
     burst: (x, y, z, dirt) => { for (let i = 0; i < 9; i++) flame(x, y + .4, z, .6 + Math.random(), 7, 6, .5); const c = dirt ? [168, 164, 164] : [90, 80, 70]; for (let i = 0; i < 14; i++) { const a = Math.random() * 6.283, v = 3 + Math.random() * 9; parts.push({ x, y: y + .3, z, vx: Math.cos(a) * v, vy: 4 + Math.random() * 9, vz: Math.sin(a) * v, s: .5 + Math.random() * .5, g: 9, grow: 1.4, life: 1 + Math.random() * .8, age: 0, layer: T.puff2, c }); } },
-    close: kind => { nerves.jolt(.6); nerves.puff(15); nerves.blurt('near', 6, ['Gasp 1', 'Gasp 2', 'Gasp 3', 'Gasp 4']); if (S.stage?.phase !== 'run') react(...(kind === 'twister' ? ['Air 5', 'Fast 1'] : ['Air 3', 'Air 4', 'Air 1'])); },
+    close: kind => { nerves.scare(); if (S.stage?.phase !== 'run') react('close', 20, ...(kind === 'twister' ? ['Air 5', 'Fast 1'] : ['Air 3', 'Air 4', 'Air 1'])); },
   }); weather.mode = store.get('weather', 'auto'); weather.enter(world.map, world); if (!weather.choices().includes(weather.mode)) weather.mode = 'auto';
   // ---- traffic, people and animals, js/life.js ------------------------------------------
   const cast = new Cast(gfx), awake = () => new Life(world, { traffic: S.traffic, people: S.people }); let life = awake(), murmur = null; const crowd = new Crowd(); crowd.enter(world);
@@ -81,24 +81,28 @@ function boot() {
   const toRadio = () => { pause(); open('radio'); };
   async function radioKey() { if (music.busy) return; if (music.ready) { music.power(); if (music.on) S.nowT = 6; return toast('Radio ' + (music.on ? 'on' : 'off'), 1.4); } if (!await music.restore() && !music.ready && !music.busy) toRadio(); }
   // Reactions to what just happened. They never talk over a pace note, and not too often.
-  function react(...options) { const now = performance.now(); if (!S.small && (now < (S.quietUntil || 0) || talking?.until > ctx?.currentTime)) return false; S.quietUntil = now + 3500; const fresh = options.filter(k => k !== S.lastLine), k = (fresh.length ? fresh : options)[Math.random() * (fresh.length || 1) | 0]; S.lastLine = k; say(k); return true; }
-  // Small talk, only while exploring: each subject rests for a while after it has come up.
-  function remark(subject, rest, ...options) { if (S.stage || S.time < (S.hush[subject] || 0) || S.time < S.chatAt || !react(...options)) return; S.small = true; S.hush[subject] = S.time + rest * (.8 + Math.random() * .5); S.chatAt = S.time + 6; }
+  // The co-driver's side of it. Each subject rests for a while after it has come up, and only one of the two talks about any one thing: the driver, if they have something to say.
+  function react(subject, rest, ...options) {
+    const now = performance.now(); if (S.time < (S.hush[subject] || 0) || rest && S.driver && nerves.holding || !S.small && (now < (S.quietUntil || 0) || talking?.until > ctx?.currentTime)) return false;
+    S.quietUntil = now + 5000; S.hush[subject] = S.time + rest * (.8 + Math.random() * .5); say(DECK.pick(options)); return true;
+  }
+  // Small talk, only while exploring.
+  function remark(subject, rest, ...options) { if (S.stage || S.time < S.chatAt || !react(subject, rest, ...options)) return; S.small = true; S.chatAt = S.time + 14; }
   const held = {}, lasting = (k, on, dt) => held[k] = on ? (held[k] || 0) + dt : 0;            // seconds something has been going on
   function chatter(dt) {
     const sp = car.speed, loose = !SURF[car.surf].hard, going = lasting('go', sp > 6, dt);
-    if (car.air > .45) { if (!S.flight) S.flight = react('Air 1', 'Air 2', 'Air 3', 'Air 4', 'Air 5', 'Air 6'); } else if (!car.air) S.flight = false;
+    if (car.air > .65) { if (!S.flight) { S.flight = true; react('air', 45, 'Air 1', 'Air 2', 'Air 3', 'Air 4', 'Air 5', 'Air 6'); } } else if (!car.air) S.flight = false;
     if (S.stage || S.wet || S.boom) return;
-    if (lasting('slide', car.slide > .45 && sp > 9 && !car.air, dt) > .9) remark('slide', 25, 'Slide 1', 'Slide 2', 'Slide 3');
-    if (lasting('fast', sp > (loose ? 31 : 42), dt) > 1.5) remark('fast', 40, 'Fast 1', 'Fast 2');
-    if (lasting('off', !car.onRoad && sp > 7 && !car.air, dt) > 2.5) remark('off', 45, 'Off 1', 'Off 2');
+    if (lasting('slide', car.slide > .45 && sp > 9 && !car.air, dt) > .9) remark('slide', 50, 'Slide 1', 'Slide 2', 'Slide 3');
+    if (lasting('fast', sp > (loose ? 31 : 42), dt) > 1.5) remark('fast', 70, 'Fast 1', 'Fast 2');
+    if (lasting('off', !car.onRoad && sp > 7 && !car.air, dt) > 2.5) remark('off', 70, 'Off 1', 'Off 2');
     if (lasting('back', car.reverse && sp > 2, dt) > 2.5) remark('back', 60, 'Reverse 1');
-    if (lasting('idle', sp < .5, dt) > 12) remark('idle', 35, 'Idle 1', 'Idle 2');
+    if (lasting('idle', sp < .5, dt) > 12) remark('idle', 45, 'Idle 1', 'Idle 2');
     if (veh().shape === 'toilet' && going > 4) remark('toilet', 150, 'Toilet 1');
     if (/snow|ice/.test(car.surf) && going > 2) remark('snow', 120, 'Snow 1');
     if (weather.a > .7 && weather.k.sky?.far < 150 && going > 3) remark('fog', 90, 'Night 1'); if (weather.white > .6 && going > 3) remark('snow', 120, 'Snow 1');
     if (S.now.lights > .95 && going > 5) remark('night', 150, 'Night 1');
-    if (going > 18 && car.onRoad && car.slide < .2) remark('view', 55, 'View 1', 'View 2', 'View 3');
+    if (going > 18 && car.onRoad && car.slide < .2) remark('view', 110, 'View 1', 'View 2', 'View 3');
   }
   const setVolume = () => { if (master) master.gain.value = (S.volume / 10) ** 1.6; };
   const burst = (f, dur, vol, type = 'lowpass') => { if (!ctx) return; const s = ctx.createBufferSource(), b = ctx.createBiquadFilter(), g = ctx.createGain(), t = ctx.currentTime; s.buffer = fx.noise; b.type = type; b.frequency.value = f; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur); s.connect(b).connect(g).connect(master); s.start(t, Math.random()); s.stop(t + dur); };
@@ -118,7 +122,7 @@ function boot() {
     if (!fx) return; const t = ctx.currentTime, set = (p, v) => p.setTargetAtTime(v, t, .04), sp = car.speed, on = S.mode === 'play' && !car.air, out = openness(), inside = lerp(.6, 1, out), hard = SURF[car.surf].hard || car.surf === 'rock';
     set(fx.roll.g.gain, on ? clamp(sp / 38, 0, 1) * (hard ? .05 : .26) * inside : 0); set(fx.roll.b.frequency, 240 + sp * (hard ? 8 : 17));
     const sl = on ? car.burn ? car.wheelspin * .5 : Math.max(car.slide, car.wheelspin * .6) * clamp(sp / 6, .2, 1) : 0; set(fx.slide.g.gain, hard ? sl * .05 : sl * (/snow|ice/.test(car.surf) ? .16 : .34) * inside); set(fx.slide.b.frequency, /snow|ice/.test(car.surf) ? 900 : 1500 + sp * 20);
-    set(fx.squeal.g.gain, hard ? sl * .5 * inside : 0); set(fx.squeal.b.frequency, 820 + 260 * car.slide); set(mouth.gain, (S.mode === 'play' ? [.4, .4, .7, 1][S.boom ? 0 : S.cam] : 0) * (talking?.until > t ? .55 : 1)); { const k = weather.k, a = S.mode === 'play' ? weather.a : 0, q = weather.twist, near = q && a ? clamp(1.1 - Math.hypot(q.x - car.x, q.z - car.z) / 170, 0, 1) ** 2 : 0, r = (k.rain || 0) * a; set(fx.rain.g.gain, r * .085 * lerp(.25, 1, out)); set(fx.drum.g.gain, S.cam === 3 ? r * .30 * lerp(1, .5, out) : 0); set(fx.gale.g.gain, ((k.wind || 0) / 12 * a * .30 * weather.gust + near * .9) * lerp(.55, 1, out)); set(fx.gale.b.frequency, 210 + 130 * weather.gust); }
+    set(fx.squeal.g.gain, hard ? sl * .5 * inside : 0); set(fx.squeal.b.frequency, 820 + 260 * car.slide); set(mouth.gain, (S.mode === 'play' ? [.7, .7, .85, 1][S.boom ? 0 : S.cam] : 0) * (talking?.until > t ? .55 : 1)); { const k = weather.k, a = S.mode === 'play' ? weather.a : 0, q = weather.twist, near = q && a ? clamp(1.1 - Math.hypot(q.x - car.x, q.z - car.z) / 170, 0, 1) ** 2 : 0, r = (k.rain || 0) * a; set(fx.rain.g.gain, r * .085 * lerp(.25, 1, out)); set(fx.drum.g.gain, S.cam === 3 ? r * .30 * lerp(1, .5, out) : 0); set(fx.gale.g.gain, ((k.wind || 0) / 12 * a * .30 * weather.gust + near * .9) * lerp(.55, 1, out)); set(fx.gale.b.frequency, 210 + 130 * weather.gust); }
     set(fx.wind.g.gain, S.mode === 'play' ? clamp(sp / 60, 0, 1) ** 2 * .14 * (car.air ? 1.6 : 1) * (S.cam === 3 ? lerp(.5, 1.7, out) : 1) : 0);
   }
   // Cut the silence around a clip and bring it to a common level, so every call lands on time.
@@ -167,12 +171,12 @@ function boot() {
       else if (k === 'ArrowLeft' || k === 'KeyA') it.step?.(-1); else if (k === 'ArrowRight' || k === 'KeyD') it.step?.(1); else if (k === 'Enter' || k === 'Space') it.go ? it.go() : it.step(1);
       return;
     }
-    const f = { Escape: pause, KeyP: pause, KeyC: () => nextCam(1), KeyM: showMap, Digit8: showStars, Digit9: () => { setFigures(); toast('Constellations ' + (S.figures ? S.now.night > .3 ? 'on' : 'on, seen at night' : 'off')); }, KeyR: () => recover(true), KeyN: () => setSky(1), KeyY: () => setWeather(1), KeyV: () => { setVoice(); toast('Co-driver voice ' + (S.voice ? 'on' : 'off')); },
+    const f = { Escape: pause, KeyP: pause, KeyC: () => nextCam(1), KeyM: showMap, Digit7: setMapTurn, Digit8: showStars, Digit9: () => { setFigures(); toast('Constellations ' + (S.figures ? S.now.night > .3 ? 'on' : 'on, seen at night' : 'off')); }, KeyR: () => recover(true), KeyN: () => setSky(1), KeyY: () => setWeather(1), KeyV: () => { setVoice(); toast('Co-driver voice ' + (S.voice ? 'on' : 'off')); },
       KeyX: () => shift(1), KeyE: () => shift(1), KeyZ: () => shift(-1), KeyQ: () => shift(-1), KeyG: () => { S.auto ^= 1; sound.send({ auto: S.auto }); toast(S.auto ? 'Automatic gearbox' : pad.used ? 'Manual: ' + `${pad.name(5)} up, ${pad.name(4)} down` : 'Manual: [lmb] or [x] up, [rmb] or [z] down'); },
       KeyT: () => { S.tc ^= 1; if (!car.burn) sound.send({ tc: S.tc }); toast('Traction control ' + (S.tc ? 'on' : 'off')); }, BracketLeft: () => setVehicle(-1), BracketRight: () => setVehicle(1), KeyL: () => setSkin(paintNo() + 1), KeyK: () => { pause(); showWorlds(); }, KeyB: setWindows, KeyJ: radioKey, Comma: ipadKey, Period: () => ipad.ready ? ipad.skip(1) : ipadKey(), KeyU: () => music.ready ? music.skip(1) : radioKey(), KeyI: () => music.ready ? music.tune(1) : radioKey(), KeyH: () => { pause(); open('handling'); }, F2: () => { pause(); open('setup'); }, F4: () => { pause(); open('steering'); }, Backquote: setTele, KeyO: () => { S.pilot = !S.pilot; S.pilotOn = null; toast('Autopilot ' + (S.pilot ? 'on' : 'off')); },
       Enter: () => { if (S.stage?.phase === 'done') return leaveStage(); const g = gateHere(); if (g !== null && !S.stage) startGate(g); } }[k]; f?.();
   }
-  const shift = d => { if (!car.reverse) sound.send({ shift: d }); };
+  const shift = d => { if (!car.reverse) { gearbox.shift(d, sound.t); sound.send({ shift: d }); } };
   const setCam = i => { S.cam = i % CAMS.length; if (S.cam < 2) S.zoom = S.cam ? 3 : 1; camera.snap = true; };
   const nextCam = d => setCam(VIEWS[(VIEWS.indexOf(S.cam) + d + 4) % 4]);
   // The wheel runs through one line of views: bonnet, cabin, then the chase camera further and further out.
@@ -184,7 +188,8 @@ function boot() {
   const setLook = v => { S.lookK = clamp(Math.round(v * 20) / 20, .2, 1.5); store.set('look', S.lookK); };
   // How far the chase camera is raised above (or lowered below) its standard angle, in degrees. From the menu it also shows you: out of the cabin.
   const tiltName = () => { const t = Math.round(S.tilt); return t ? (t > 0 ? '+' : '') + t : 'Standard'; }, setTilt = v => { S.tilt = clamp(v, -14, 46); if (S.mode !== 'menu') return; store.set('tilt', S.tilt); if (S.cam >= 2) setCam(0); };
-  gfx.wobble = !!store.get('wobble', 1);
+  gfx.wobble = !!store.get('wobble', 1); hud.turn = !!store.get('mapturn', 0);
+  const setMapTurn = () => { hud.turn = !hud.turn; store.set('mapturn', hud.turn ? 1 : 0); if (S.mode === 'play') toast(hud.turn ? 'Minimap turns with you' : 'Minimap north up', 1.4); };
   const setFov = v => { S.fov = clamp(v, 60, 120); store.set('fov', S.fov); }, setWobble = () => { gfx.wobble = !gfx.wobble; store.set('wobble', gfx.wobble ? 1 : 0); }, setUnits = () => { S.mph ^= 1; S.dial = 0; store.set('mph', S.mph); }, speed = () => Math.abs(car.fwd) * (S.mph ? 2.23694 : 3.6);
   // Every world has tonight's real stars, js/stars.js, at the time of day the game has got to. A sky that always stays the same is at noon, sunset or midnight; by day the star map shows the coming midnight.
   function starTime() { const day = S.sky === 3 ? S.days + S.clock : [.25, .5, .75][S.sky], q = day % 1; return skyTime(world.map, S.page === 'stars' && S.mode === 'menu' && !world.map.lunar && (q < .52 || q > .98) ? Math.floor(day) + (q > .98 ? 1.75 : .75) : day, new Date()); }
@@ -358,9 +363,9 @@ function boot() {
       { label: tv ? 'iPad volume' : 'Radio volume', value: `${r.volume}`, bar: r.volume / 10, hint: tv ? 'At 0 the radio plays on' : undefined, set: f => r.setVolume(Math.round(f * 10)), step: d => r.setVolume(r.volume + d) },
       ...(tv ? [{ label: 'Co-driver in seat', value: `< ${S.mate ? 'On' : 'Off'} >`, step: () => { S.mate ^= 1; store.set('mate', S.mate); } }, { label: 'Watch from the cabin', hint: seat ? 'Hold [mmb] to look around' : 'No passenger seat in this vehicle', go: () => { setCam(3); resume(); } }] : []), { label: 'Drive', go: resume }, { label: 'Back', go: () => open('main') }];
     }
-    if (S.page === 'camera') return [{ label: 'View', value: `< ${CAMS[S.cam]} >`, step: nextCam }, { label: 'Follow angle', value: tiltName(), bar: (S.tilt + 14) / 60, mark: 14 / 60, hint: pad.used ? 'Low to high, chase views only' : '[pgup] [pgdn] while driving', set: f => setTilt(Math.round(f * 30) * 2 - 14), step: d => setTilt(Math.round(S.tilt / 2) * 2 + d * 2) }, { label: 'Rise for turns', value: `< ${S.rise ? 'On' : 'Off'} >`, hint: 'Chase views lift to see the bend', step: () => { S.rise ^= 1; store.set('rise', S.rise); } }, { label: 'Field of view', value: `${S.fov}`, bar: (S.fov - 60) / 60, mark: .5, hint: 'Degrees across, 90 is standard', set: f => setFov(60 + Math.round(f * 30) * 2), step: d => setFov(S.fov + d * 2) }, { label: 'Stick look', value: `${Math.round(S.lookK * 100)}%`, bar: (S.lookK - .2) / 1.3, mark: .4 / 1.3, hint: '[rs] 60% is standard', set: f => setLook(.2 + f * 1.3), step: d => setLook(S.lookK + d * .05) }, { label: 'Reset to standard', go: () => { setTilt(0); S.rise = 1; store.set('rise', 1); setFov(90); setLook(.6); } }, { label: 'Back', go: () => open('options') }];
-    if (S.page === 'options') return [{ label: 'Fullscreen', value: `< ${document.fullscreenElement ? 'On' : 'Off'} >`, hint: pad.used ? 'No effect? Press [f]' : undefined, step: toggleFull }, { label: 'Gearbox', value: `< ${S.auto ? 'Automatic' : 'Manual'} >`, step: setAuto }, { label: 'Camera', value: CAMS[S.cam], hint: 'View, angle, field of view', go: () => open('camera') }, { label: 'Retro wobble', value: `< ${gfx.wobble ? 'On' : 'Off'} >`, hint: 'Shaky corners, bending textures', step: setWobble }, { label: 'Windows', value: vehMesh().openWheels ? 'None' : `< ${S.windows ? 'Down' : 'Up'} >`, step: setWindows }, { label: 'Sky', value: `< ${skyName()} >`, step: setSky }, { label: 'Constellations', value: `< ${S.figures ? 'On' : 'Off'} >`, hint: '[9] while driving. Star map: [8]', step: setFigures }, { label: 'Weather', value: `< ${weather.label()} >`, hint: '[y] while driving', step: setWeather }, { label: 'Traffic', value: `< ${TRAFFIC_NAMES[S.traffic]} >`, hint: 'Roads are closed during stages', step: setTraffic }, { label: 'People, animals', value: `< ${S.people ? 'On' : 'Off'} >`, step: setPeople }, { label: 'Speed in', value: `< ${S.mph ? 'MPH' : 'KM/H'} >`, step: setUnits },
-      { label: 'Co-driver', value: `< ${S.voice ? 'On' : 'Off'} >`, step: setVoice }, { label: 'Driver noises', value: `< ${DRIVERS[S.driver]} >`, hint: 'Breathing, gasps and muttering', step: setDriver }, { label: 'Volume', value: `${S.volume}`, bar: S.volume / 10, set: f => setVol(Math.round(f * 10)), step: d => setVol(S.volume + d) }, { label: 'Controller rumble', value: `< ${S.rumble ? 'On' : 'Off'} >`, step: setRumble }, { label: 'Back', go: () => open('main') }];
+    if (S.page === 'camera') return [{ label: 'View', value: `< ${CAMS[S.cam]} >`, step: nextCam }, { label: 'Follow angle', value: tiltName(), bar: (S.tilt + 14) / 60, mark: 14 / 60, hint: pad.used ? 'Low to high, chase views only' : '[pgup] [pgdn] while driving', set: f => setTilt(Math.round(f * 30) * 2 - 14), step: d => setTilt(Math.round(S.tilt / 2) * 2 + d * 2) }, { label: 'Auto rise', value: `< ${S.rise ? 'On' : 'Off'} >`, hint: 'Lifts for turns and downhill', step: () => { S.rise ^= 1; store.set('rise', S.rise); } }, { label: 'Field of view', value: `${S.fov}`, bar: (S.fov - 60) / 60, mark: .5, hint: 'Degrees across, 90 is standard', set: f => setFov(60 + Math.round(f * 30) * 2), step: d => setFov(S.fov + d * 2) }, { label: 'Stick look', value: `${Math.round(S.lookK * 100)}%`, bar: (S.lookK - .2) / 1.3, mark: .4 / 1.3, hint: '[rs] 60% is standard', set: f => setLook(.2 + f * 1.3), step: d => setLook(S.lookK + d * .05) }, { label: 'Reset to standard', go: () => { setTilt(0); S.rise = 1; store.set('rise', 1); setFov(90); setLook(.6); } }, { label: 'Back', go: () => open('options') }];
+    if (S.page === 'options') return [{ label: 'Fullscreen', value: `< ${document.fullscreenElement ? 'On' : 'Off'} >`, hint: pad.used ? 'No effect? Press [f]' : undefined, step: toggleFull }, { label: 'Gearbox', value: `< ${S.auto ? 'Automatic' : 'Manual'} >`, step: setAuto }, { label: 'Camera', value: CAMS[S.cam], hint: 'View, angle, field of view', go: () => open('camera') }, { label: 'Retro wobble', value: `< ${gfx.wobble ? 'On' : 'Off'} >`, hint: 'Shaky corners, bending textures', step: setWobble }, { label: 'Windows', value: vehMesh().openWheels ? 'None' : `< ${S.windows ? 'Down' : 'Up'} >`, step: setWindows }, { label: 'Sky', value: `< ${skyName()} >`, step: setSky }, { label: 'Constellations', value: `< ${S.figures ? 'On' : 'Off'} >`, hint: '[9] while driving. Star map: [8]', step: setFigures }, { label: 'Weather', value: `< ${weather.label()} >`, hint: '[y] while driving', step: setWeather }, { label: 'Traffic', value: `< ${TRAFFIC_NAMES[S.traffic]} >`, hint: 'Roads are closed during stages', step: setTraffic }, { label: 'People, animals', value: `< ${S.people ? 'On' : 'Off'} >`, step: setPeople }, { label: 'Minimap', value: `< ${hud.turn ? 'Turns with you' : 'North up'} >`, hint: '[7] while driving', step: setMapTurn }, { label: 'Speed in', value: `< ${S.mph ? 'MPH' : 'KM/H'} >`, step: setUnits },
+      { label: 'Co-driver', value: `< ${S.voice ? 'On' : 'Off'} >`, step: setVoice }, { label: 'Driver noises', value: `< ${DRIVERS[S.driver]} >`, hint: 'Whoops, gasps and screams', step: setDriver }, { label: 'Volume', value: `${S.volume}`, bar: S.volume / 10, set: f => setVol(Math.round(f * 10)), step: d => setVol(S.volume + d) }, { label: 'Controller rumble', value: `< ${S.rumble ? 'On' : 'Off'} >`, step: setRumble }, { label: 'Back', go: () => open('main') }];
     const best = i => { const b = S.best[bestKey(i)]; return b ? `${clock(b.t)} ${b.m ?? medal(i, b.t)}` : `${(world.stages[i].len / 1000).toFixed(1)} KM`; };
     return [{ label: S.stage ? S.stage.race ? 'Resume race' : 'Resume stage' : 'Free drive', go: resume }, { label: S.stage?.race ? 'New race' : 'Race', value: MAPS[venue()].name, hint: 'Circuit or mountain, against rivals', go: () => { if (world.map.grid) RS.at = world.map.id; open('race'); } }, ...world.stages.map((s, i) => ({ label: s.name, value: best(i), go: () => { startStage(i); resume(); } })),
       ...(S.stage ? [{ label: S.stage.race ? 'Quit race' : 'Quit stage', go: () => { leaveStage(); resume(); } }] : []), { label: 'Back on the road', go: () => { resume(); recover(true); } },
@@ -430,7 +435,7 @@ function boot() {
 
   // ---- simulation ---------------------------------------------------------------------
   let prev = null, last = performance.now(), acc = 0, input = { steer: 0, gas: 0, brake: 0, hand: false }; const parts = [], skids = [], STEP = 1 / 120;
-  const camera = { pos: [0, 0, 0], yaw: 0, y: 0, snap: true, fov: 1.05, zoom: 1, tilt: 0, lift: 0, rise: 0, bend: false, bendT: 0 };
+  const camera = { pos: [0, 0, 0], yaw: 0, y: 0, snap: true, fov: 1.05, zoom: 1, tilt: 0, lift: 0, rise: 0, want: 0, wantT: 0 };
   function parkAtStart() { const s = world.stages[0], r = s.road, i = r.wrap(s.start - (r.closed ? 3 : -2)); world.level = r.y[i] + 1; car.reset(r.x[i], r.z[i], Math.atan2(r.tx[i], r.tz[i])); prev = null; camera.snap = true; S.pilotOn = null; pilot.last = i; car.mark2 = car.mark3 = null; }
   parkAtStart();
   function simulate(dt) {
@@ -454,15 +459,16 @@ function boot() {
     if (world.map.edge && Math.max(Math.abs(car.x), Math.abs(car.z)) > world.half - 40) { recover(false); toast('That is as far as this mountain goes', 2.4); }
     if (life.shut && (!st || st.phase === 'done' && !st.race)) life.reopen(); living(dt); if (st?.race) { cheers(st.race); }
     nerves.step(dt, { speed: car.speed, slide: car.burn ? 0 : car.slide, air: car.air, hit: S.boom ? 0 : car.hit, landed: car.landed, gap: car.speed > 19 && !car.air ? Math.min(clearance(), life.gap) : 9, racing: st?.phase === 'run', road: car.onRoad, night: S.now.night > .5, quiet: !!S.boom || !!S.wet });
+    if (gearbox.step(dt, sound.t, { gas: inp.gas, speed: car.speed, air: car.air, own: !S.auto && !car.reverse && !car.burn && !inp.hand }) && !S.boom && !S.wet) nerves.botched();
     if (car.hit > BLAST && !S.boom && !S.wet) { const o = life.struck?.[1] > BLAST ? life.struck[0] : null; if (o) life.blow(o); explode(o); }      // and so does the car you hit
-    else if (car.hit > 1.2 && !S.boom) { burst(260, .35, clamp(car.hit / 14, .15, 1)); burst(1800, .12, clamp(car.hit / 30, .05, .4)); S.shake = Math.min(1, car.hit / 12); if (car.hit > 5.5) react('Crash 1', 'Crash 2', 'Crash 3'); } car.hit = 0; life.struck = null;
-    if (car.landed) { burst(130, .28, clamp(car.landed * .9, .2, .9)); S.shake = Math.max(S.shake, clamp(car.landed * .45, .1, .6)); if (car.landed > 1.15) react('Land 1', 'Land 2'); else if (car.landed > .85 && !S.flight) react('Air 1', 'Air 2', 'Air 3', 'Air 4'); if (car.landed > .7) toast(`Air ${car.landed.toFixed(1)} s`, 1.4); for (let i = 0; i < 10; i++) dust(car.wheels[i % 4], 1.6); car.landed = 0; }
+    else if (car.hit > 1.2 && !S.boom) { burst(260, .35, clamp(car.hit / 14, .15, 1)); burst(1800, .12, clamp(car.hit / 30, .05, .4)); S.shake = Math.min(1, car.hit / 12); if (car.hit > 5.5) react('crash', 15, 'Crash 1', 'Crash 2', 'Crash 3'); } car.hit = 0; life.struck = null;
+    if (car.landed) { burst(130, .28, clamp(car.landed * .9, .2, .9)); S.shake = Math.max(S.shake, clamp(car.landed * .45, .1, .6)); if (car.landed > 1.15) react('land', 60, 'Land 1', 'Land 2'); if (car.landed > .7) toast(`Air ${car.landed.toFixed(1)} s`, 1.4); for (let i = 0; i < 10; i++) dust(car.wheels[i % 4], 1.6); car.landed = 0; }
     S.shake *= Math.exp(-6 * dt); if (S.tele) measure(dt, inp);
     if (S.rumble && pad.used) {                                                // knocks on the heavy motor, tyres and road on the light one
       const s = SURF[car.surf], sp = clamp(car.speed / 30, 0, 1), slip = car.air ? 0 : clamp(Math.max(car.slide, car.wheelspin), 0, 1), road = car.air || s.hard ? 0 : .16 * sp;
       pad.rumble(clamp(S.shake * 1.3, 0, 1) + road * .5, slip * .45 * clamp(car.speed / 5 + (car.burn ? 1 : 0), 0, 1) + road + S.shake * .5, performance.now());
     }
-    if ((world.map.water && car.y < -.1 || car.surf === 'river' && !car.air && !car.onRoad) && !S.wet && !S.boom) { S.wet = 1.3; burst(900, .9, .7); toast('SPLASH!', 1.3); react('Water'); nerves.splash(); for (let i = 0; i < 26; i++) parts.push({ x: car.x, y: Math.max(.2, car.y), z: car.z, vx: (Math.random() - .5) * 9, vy: 3 + Math.random() * 6, vz: (Math.random() - .5) * 9, s: .6, g: 11, life: 1, age: 0, layer: T.spray, c: [255, 255, 255] }); }
+    if ((world.map.water && car.y < -.1 || car.surf === 'river' && !car.air && !car.onRoad) && !S.wet && !S.boom) { S.wet = 1.3; burst(900, .9, .7); toast('SPLASH!', 1.3); react('water', 0, 'Water'); nerves.splash(); for (let i = 0; i < 26; i++) parts.push({ x: car.x, y: Math.max(.2, car.y), z: car.z, vx: (Math.random() - .5) * 9, vy: 3 + Math.random() * 6, vz: (Math.random() - .5) * 9, s: .6, g: 11, life: 1, age: 0, layer: T.spray, c: [255, 255, 255] }); }
     if (S.boom) burn(dt);
     if (S.wet) { car.vx *= .95; car.vz *= .95; if ((S.wet -= dt) <= 0) { S.wet = 0; recover(); } }
     stepStage(dt); explore(); stepLoose(dt); stepPoles(dt); effects(dt); chatter(dt);
@@ -473,7 +479,7 @@ function boot() {
   // Too fast into something solid: fireball, debris, and the car goes over on its roof before a fresh one appears on the road.
   const flame = (x, y, z, s, up, out, life) => { const a = Math.random() * 6.283, v = out * Math.random(); parts.push({ x, y, z, vx: Math.cos(a) * v, vy: up * (.3 + Math.random()), vz: Math.sin(a) * v, s, g: -1, grow: 2.6, life: life * (.6 + Math.random() * .7), age: 0, layer: T.puff2, fire: true }); };
   function explode(other) {
-    hush();
+    
     S.boom = { t: 0, other, side: Math.random() < .5 ? 1 : -1, said: false }; car.vx *= .25; car.vz *= .25; car.r = 0; S.shake = 1.8; toast('WRECKED!', 1.6);
     fireball(car);
   }
@@ -548,11 +554,14 @@ function boot() {
     if (S.wheelieNow > .01) M = Mat.mul(M, Mat.mul(Mat.trs(0, -c.cg, -c.b), Mat.mul(Mat.trs(0, 0, 0, 0, S.wheelieNow), Mat.trs(0, c.cg, c.b))));
     if (c.bike) M = Mat.mul(M, Mat.mul(Mat.trs(0, -c.cg, 0, 0, 0, -car.lean), Mat.trs(0, c.cg, 0))); return M;
   }
-  // Is a turn coming up in the next 3.5 seconds, or are we in one (the first three quarters of it)? Then the chase camera rises a little, to see into it.
-  const RISE = 4, bendAhead = () => {
-    const q = car.speed > 2 && !car.reverse && world.roadAt(car.x, car.z, 14); if (!q) return false;
+  // How many degrees the chase camera should rise by itself. RISE for a turn that comes up in the next 3.5 seconds, or that we are in (the first three quarters
+  // of it), to see into it; and downhill as much as the road drops over the next second and a half, up to FALL, or the road would vanish behind the car.
+  const RISE = 4, FALL = 8, riseWanted = () => {
+    const q = car.speed > 2 && !car.reverse && world.roadAt(car.x, car.z, 14); if (!q) return 0;
     const r = q.road, dir = Math.sin(car.yaw) * r.tx[q.i] + Math.cos(car.yaw) * r.tz[q.i] >= 0 ? 1 : -1, reach = Math.max(18, car.speed * 3.5) / r.step;
-    return (r.notes ??= world.paceNotes(r)).some(m => { if (m.jump || m.grade > 5) return false; const len = m.b - m.a; let d = ((dir > 0 ? m.a : m.b) - q.i) * dir; if (r.closed) { d = (d % r.n + r.n) % r.n; if (d > r.n - len) d -= r.n; } return d < reach && d > -len * .75; });
+    const e = q.i + dir * Math.max(1, Math.round(Math.max(12, car.speed * 1.5) / r.step)), j = r.closed ? r.wrap(e) : clamp(e, 0, r.n - 1), run = (r.closed ? Math.abs(e - q.i) : Math.abs(j - q.i)) * r.step;
+    const fall = run ? clamp(Math.atan2(r.y[q.i] - r.y[j], run) * 180 / Math.PI, 0, FALL) : 0;
+    return fall + ((r.notes ??= world.paceNotes(r)).some(m => { if (m.jump || m.grade > 5) return false; const len = m.b - m.a; let d = ((dir > 0 ? m.a : m.b) - q.i) * dir; if (r.closed) { d = (d % r.n + r.n) % r.n; if (d > r.n - len) d -= r.n; } return d < reach && d > -len * .75; }) ? RISE : 0);
   };
   function updateCamera(p, dt) {
     const c = camera, S0 = Math.sin(p.yaw), C0 = Math.cos(p.yaw), sp = car.speed, k = v => 1 - Math.exp(-v * dt), sh = () => (Math.random() - .5) * S.shake * .5;
@@ -566,7 +575,7 @@ function boot() {
       return { pos: xform(M, e).map(v => cabin ? v : v + sh() * .3), at: xform(M, to), up: w, local, fov: 1.12 + (cabin ? 0 : clamp(sp / 60, 0, 1) * .18) };
     }
     const vy = sp > 3 && !car.reverse ? Math.atan2(car.vx, car.vz) : p.yaw, want = p.yaw + clamp(wrapAngle(vy - p.yaw), -1, 1) * .55; if (c.snap) { c.yaw = p.yaw; c.y = p.y; c.tilt = S.tilt; c.lift = c.rise = 0; c.snap = false; }
-    if (S.mode === 'play') { if ((c.bendT -= dt) <= 0) { c.bendT = .1; c.bend = !!S.rise && !S.boom && bendAhead(); } c.lift += clamp((c.bend ? RISE : 0) - c.lift, -1.6 * dt, 1.6 * dt); c.rise += (c.lift - c.rise) * k(3); }
+    if (S.mode === 'play') { if ((c.wantT -= dt) <= 0) { c.wantT = .1; c.want = S.rise && !S.boom ? riseWanted() || 0 : 0; } const d = c.want - c.lift, m = 1.6 * Math.max(1, Math.abs(d) / 4) * dt; c.lift += clamp(d, -m, m); c.rise += (c.lift - c.rise) * k(3); }
     c.tilt += (S.tilt - c.tilt) * k(12); const tilt = c.tilt + c.rise;
     c.yaw += wrapAngle(want - c.yaw) * k(6.5); c.y += (p.y - c.y) * k(12); c.zoom += ((S.boom ? Math.max(1.9, ZOOM[S.zoom]) : ZOOM[S.zoom]) - c.zoom) * k(S.boom ? 5 : 9); let D = 5.9 * c.zoom * size + sp * .022, h = 2.05 * c.zoom ** 1.12 * (size < 1 ? .9 : size); const fx = Math.sin(c.yaw + look.yaw), fz = Math.cos(c.yaw + look.yaw), ahead = 2.2 * Math.max(0, 1 - Math.abs(look.yaw) - Math.abs(look.pitch) - Math.max(0, tilt) / 26);        // from high up, aim at the car itself or its tail leaves the screen
     if (look.pitch || tilt) { const r = Math.hypot(D, h), el = clamp(Math.atan2(h, D) + tilt * Math.PI / 180 - look.pitch, -.05, 1.4); D = r * Math.cos(el); h = r * Math.sin(el); }
@@ -707,7 +716,7 @@ function boot() {
     if (S.mode !== 'menu') crowd.step(dt, car, S.stage, gfx.cam?.pos);
     if (S.mode === 'play') simulate(dt); else { if (S.mode === 'title') living(dt); readInput(0); pad.rumble(0, 0, now); if (S.mode === 'menu') stepBench(); if (S.mode === 'menu' && S.page === 'vehicle') sound.send({ ctl: [Math.max(padGas, has('ArrowUp', 'KeyW') ? 1 : 0), 0, 1, 0, 0, 1, 0] }); }
     moveWindows(dt); if (ctx?.state === 'running') mixFx();
-    render(dt); if (ctx?.state === 'running' && gfx.cam) murmur?.step(life, gfx.cam, gfx.right, { on: S.mode === 'play', out: openness(), night: S.now.night, car, rain: weather.a * (weather.k.rain || 0) });
+    render(dt); if (ctx?.state === 'running' && gfx.cam) murmur?.step(life, gfx.cam, gfx.right, { on: S.mode === 'play', clean: S.driver === 2, out: openness(), night: S.now.night, car, rain: weather.a * (weather.k.rain || 0) });
     if (ctx?.state === 'running' && gfx.cam) crowd.sound(gfx.cam.pos, gfx.right, veh().name, openness(), S.mode === 'play');
   }
   document.addEventListener('visibilitychange', () => { music.hide(document.hidden); ipad.hide(document.hidden); if (document.hidden && S.mode === 'play') pause(); });

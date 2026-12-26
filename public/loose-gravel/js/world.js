@@ -108,7 +108,8 @@ class World {
       for (let a = -wide; a <= wide; a++) for (let b = -wide; b <= wide; b++) {
         const d = ((cx + a + .5) * 8 - road.x[i]) ** 2 + ((cz + b + .5) * 8 - road.z[i]) ** 2, key = (cx + a) * 4096 + cz + b, o = near.get(key);
         if (!o) near.set(key, [id, i, d]);
-        else if (d < o[2]) { o[0] = id; o[1] = i; o[2] = d; }
+        else { if (this.map.circuit?.street && Math.abs(i - o[1]) > 12 && d < (o[4] ?? 1e9)) { o[3] = i; o[4] = d; }      // the other leg of a hairpin: which one is nearer depends on where in the cell you are
+          if (d < o[2]) { if (this.map.circuit?.street && Math.abs(i - o[1]) > 12) { o[3] = o[1]; o[4] = o[2]; } o[0] = id; o[1] = i; o[2] = d; } }
       }
     }
     road.notes = this.paceNotes(road);
@@ -123,6 +124,7 @@ class World {
     const c = near.get(Math.floor(x / 8) * 4096 + Math.floor(z / 8)); if (!c) return null;
     const r = this.roads[c[0]]; let bi = 0, bd = Infinity;
     for (let k = -4; k <= 4; k++) { const i = r.wrap(c[1] + k), d = (r.x[i] - x) ** 2 + (r.z[i] - z) ** 2; if (d < bd) { bd = d; bi = i; } }
+    if (c[3] !== undefined) for (let k = -4; k <= 4; k++) { const i = r.wrap(c[3] + k), d = (r.x[i] - x) ** 2 + (r.z[i] - z) ** 2; if (d < bd) { bd = d; bi = i; } }
     const dx = x - r.x[bi], dz = z - r.z[bi], s = dx * r.tx[bi] + dz * r.tz[bi], off = dx * r.tz[bi] - dz * r.tx[bi];
     const over = Math.hypot(Math.max(0, Math.abs(s) - r.step), off); if (over > max) return null;
     const j = r.wrap(bi + Math.sign(s)), t = Math.min(1, Math.abs(s) / r.step);
@@ -171,10 +173,10 @@ class World {
   }
   // What a wheel touches: height and surface.
   ground(x, z) {
-    let h = this.terrain(x, z); const q = this.roadAt(x, z, 8);
+    let h = this.terrain(x, z); const q = this.roadAt(x, z, this.brim ? 16 : 8);
     if (q) {
-      const e = Math.abs(q.off) - q.road.half;
-      if (e < 1.4 && q.dist < q.road.half + 1.4) h = lerp(h, q.y, 1 - smooth(0, 1.4, e));
+      const e = Math.abs(q.off) - q.road.half, b = q.road.brim?.[q.off > 0 ? 1 : -1][q.i] ?? 0;      // brim: how far the road's own level goes on past its edge, up to a wall with a drop behind it
+      if (e < b + 1.4 && q.dist < q.road.half + b + 1.4) h = lerp(h, q.y, 1 - smooth(b, b + 1.4, e));
       const k = this.map.kerb ?? .3;      // kerbs count as road
       if (e < k && q.dist < q.road.half + k) return { h, surf: q.surf, road: true };
     }
