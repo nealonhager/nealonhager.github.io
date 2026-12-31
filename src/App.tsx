@@ -35,7 +35,7 @@ export function App() {
                     <div className="section-content">
                         <div className="role">
                             <div className="role-title">
-                                Staff Software Engineer, <span className="accent">Revalia Bio</span>
+                                Staff Software Engineer, <span className="accent"><ExternalLink href="https://www.revaliabio.com/">Revalia Bio</ExternalLink></span>
                             </div>
                             <div className="role-detail">
                                 Jun 2026 – Present
