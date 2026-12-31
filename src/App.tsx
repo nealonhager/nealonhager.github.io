@@ -83,6 +83,20 @@ export function App() {
                 </section>
 
                 <section className="section">
+                    <div className="section-label">MADE</div>
+                    <div className="section-content">
+                        <div className="role">
+                            <div className="role-title">
+                                <ExternalLink href="https://form-web-production-4c3a.up.railway.app">Form</ExternalLink>
+                            </div>
+                            <div className="role-detail">
+                                Workout journal · Log sets on a body map · Suggests your next set from past workouts
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <section className="section">
                     <div className="section-label">PLAY</div>
                     <div className="section-content">
                         <div className="role">
